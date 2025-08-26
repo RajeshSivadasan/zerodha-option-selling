@@ -7,7 +7,7 @@
 # carry_till_expiry_price ? Do we really need this setting? What is the tradeoff?
 # Autoupdate latest version from github using wget and rawurl of this script from github 
 
-# 1.4.3 Impemented risk profiles for nifty and sensex options and fixed risk profile bug
+# 1.4.4 Impemented parameterised qty with each risk profiles type and levels
 version = "1.4.4"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
