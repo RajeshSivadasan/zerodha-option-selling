@@ -7,8 +7,8 @@
 # carry_till_expiry_price ? Do we really need this setting? What is the tradeoff?
 # Autoupdate latest version from github using wget and rawurl of this script from github 
 
-# 1.4.4 Impemented parameterised qty with each risk profiles type and levels
-version = "1.4.4"
+# 1.4.5 Impemented parameterised qty for sensex, exit of algo on holidays and kill switch
+version = "1.4.5"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -763,43 +763,43 @@ def place_BSE_option_orders_fixed(kiteuser):
 
         if dict_sensex_ce["tradingsymbol"] in df_pos.tradingsymbol.values:
             if float(dict_sensex_ce["last_price"]) <= sensex_ce_max_price_limit :    #30.0
-                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp1_lst[0]), float(sensex_ltp1_lst[0]), exchange='BFO')    # 50.0,1
-                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp2_lst[0]), float(sensex_ltp2_lst[0]), exchange='BFO')    # 100.0,1
-                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp3_lst[0]), float(sensex_ltp3_lst[0]), exchange='BFO')    # 150.0,2
+                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp1_lst[1]), float(sensex_ltp1_lst[0]), exchange='BFO')    # 50.0,1
+                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')    # 100.0,1
+                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')    # 150.0,2
             
-            elif float(dict_sensex_ce["last_price"]) > sensex_ce_max_price_limit and float(dict_sensex_ce["last_price"]) <= sensex_ltp1:    # 50.0
-                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty, sensex_ltp2, exchange='BFO')   # 100.0
-                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty, sensex_ltp3, exchange='BFO')   # 150.0
-                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty, sensex_ltp4, exchange='BFO')   # 200.0
+            elif float(dict_sensex_ce["last_price"]) > sensex_ce_max_price_limit and float(dict_sensex_ce["last_price"]) <= float(sensex_ltp1_lst[0]):    # 50.0,1
+                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')   # 100.0,1
+                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')   # 150.0,1
+                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp4_lst[1]), float(sensex_ltp4_lst[0]), exchange='BFO')   # 200.0,1
 
-            elif float(dict_sensex_ce["last_price"]) > sensex_ltp1 and float(dict_sensex_ce["last_price"]) <= sensex_ltp2:    # 100.0
-                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty, sensex_ltp3, exchange='BFO')   # 150.0
-                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty, sensex_ltp4, exchange='BFO')   # 200.0
-                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty, sensex_ltp5, exchange='BFO')   # 250.0
+            elif float(dict_sensex_ce["last_price"]) > float(sensex_ltp1_lst[0]) and float(dict_sensex_ce["last_price"]) <= float(sensex_ltp2_lst[0]):    # 100.0,1
+                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')   # 150.0,1
+                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp4_lst[1]), float(sensex_ltp4_lst[0]), exchange='BFO')   # 200.0,1
+                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp5_lst[1]), float(sensex_ltp5_lst[0]), exchange='BFO')   # 250.0,1
         else:
-                if curr_expiry_date_BFO != datetime.date.today(): place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty, sensex_ltp1, exchange='BFO')   # 50.0
-                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty, sensex_ltp2, exchange='BFO')   # 100.0
-                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty, sensex_ltp3, exchange='BFO')   # 150.0
+                if curr_expiry_date_BFO != datetime.date.today(): place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty, float(sensex_ltp1_lst[0]), exchange='BFO')   # 50.0,1
+                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')   # 100.0,1
+                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')   # 150.0,1
 
         if dict_sensex_pe["tradingsymbol"] in df_pos.tradingsymbol.values:
             if float(dict_sensex_pe["last_price"]) <= sensex_pe_max_price_limit :   # 30.0
-                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty, sensex_ltp1, exchange='BFO')   # 50.0
-                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty, sensex_ltp2, exchange='BFO')   # 100.0
-                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty, sensex_ltp3, exchange='BFO')   # 150.0
+                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp1_lst[1]), float(sensex_ltp1_lst[0]), exchange='BFO')   # 50.0,1
+                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')   # 100.0,1
+                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')   # 150.0,1
             
-            elif float(dict_sensex_pe["last_price"]) > sensex_pe_max_price_limit and float(dict_sensex_pe["last_price"]) <= sensex_ltp1:   # 50.0
-                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty, sensex_ltp2, exchange='BFO')   # 100.0
-                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty, sensex_ltp3, exchange='BFO')   # 150.0
-                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty, sensex_ltp4, exchange='BFO')   # 200.0
+            elif float(dict_sensex_pe["last_price"]) > sensex_pe_max_price_limit and float(dict_sensex_pe["last_price"]) <= float(sensex_ltp1_lst[0]):   # 50.0,1
+                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')   # 100.0,1
+                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')   # 150.0,1
+                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp4_lst[1]), float(sensex_ltp4_lst[0]), exchange='BFO')   # 200.0,1
                 
-            elif float(dict_sensex_pe["last_price"]) > sensex_ltp1 and float(dict_sensex_pe["last_price"]) <= sensex_ltp2:  # 100.0
-                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty, sensex_ltp3,exchange='BFO')    # 150.0
-                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty, sensex_ltp4,exchange='BFO')    # 200.0
-                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty, sensex_ltp5,exchange='BFO')    # 250.0
+            elif float(dict_sensex_pe["last_price"]) > float(sensex_ltp1_lst[0]) and float(dict_sensex_pe["last_price"]) <= float(sensex_ltp2_lst[0]):  # 100.0,1
+                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]),exchange='BFO')    # 150.0,1
+                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp4_lst[1]), float(sensex_ltp4_lst[0]),exchange='BFO')    # 200.0,1
+                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp5_lst[1]), float(sensex_ltp5_lst[0]),exchange='BFO')    # 250.0,1
         else:
-                if curr_expiry_date_BFO != datetime.date.today(): place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty, sensex_ltp1, exchange='BFO')   # 50.0
-                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty, sensex_ltp2, exchange='BFO')   # 100.0
-                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty, sensex_ltp3, exchange='BFO')   # 150.0
+                if curr_expiry_date_BFO != datetime.date.today(): place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty, float(sensex_ltp1_lst[0]), exchange='BFO')   # 50.0,1
+                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')   # 100.0,1
+                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')   # 150.0,1
 
     else:    
 
@@ -810,14 +810,14 @@ def place_BSE_option_orders_fixed(kiteuser):
         place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty, 0.0,exchange='BFO')
 
         # CE Order 2,3,4
-        place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty, sensex_ltp1, exchange='BFO')   # 50.0
-        place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty, sensex_ltp2, exchange='BFO')   # 100.0
-        place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty, sensex_ltp3, exchange='BFO')   # 150.0
+        place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp1_lst[1]), float(sensex_ltp1_lst[0]), exchange='BFO')   # 50.0,1
+        place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')   # 100.0,1
+        place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')   # 150.0,1
 
         # PE Order 2,3,4
-        place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty, sensex_ltp1, exchange='BFO')    # 50.0
-        place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty, sensex_ltp2, exchange='BFO')    # 100.0
-        place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty, sensex_ltp3, exchange='BFO')    # 150.0
+        place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp1_lst[1]), float(sensex_ltp1_lst[0]), exchange='BFO')    # 50.0,1
+        place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')    # 100.0,1
+        place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')    # 150.0,1
 
 
 def place_order(kiteuser,tradingsymbol,qty,limit_price=None,transaction_type="SELL",order_type="LIMIT",tag="kite_options_sell",exchange="NFO"):
@@ -1138,7 +1138,7 @@ def get_realtime_config():
     ''''
     Set the realtime configuration parmeters after each minute 
     '''
-    global option_sell_type, stratgy1_entry_time, stratgy2_entry_time, auto_profit_booking
+    global option_sell_type, stratgy1_entry_time, stratgy2_entry_time, kill_switch
 
     iLog("get_realtime_config") 
     cfg.read(INI_FILE)
@@ -1146,6 +1146,7 @@ def get_realtime_config():
     option_sell_type = cfg.get("realtime", "option_sell_type")
     stratgy1_entry_time = int(cfg.get("realtime", "stratgy1_entry_time"))
     stratgy2_entry_time = int(cfg.get("realtime", "stratgy2_entry_time"))
+    kill_switch = int(cfg.get("realtime", "kill_switch"))  # If 1 exit the program
 
 
 def get_pcr():
@@ -1153,15 +1154,6 @@ def get_pcr():
     '''
     pass
 
-
-# Check if the stdout resetting works or not else remove this function
-def exit_algo(): 
-    iLog("In exit_algo(): Resetting stdout and stderr before exit")
-
-    # Reset stdout and std error
-    sys.stdout = sys.__stdout__
-    sys.stderr = sys.__stderr__
-    sys.exit(0)
 
 
 def delete_old_log_files(log_dir="./log", days=30):
@@ -1231,6 +1223,12 @@ channel_id = cfg.get("tokens", "channel_id").strip()
 # Kept the below line here as telegram bot token is read from the .ini file in the above line 
 iLog(f"====== Starting Algo ({version}) ====== @ {datetime.datetime.now()}",True,True)
 iLog(f"Logging to file :{LOG_FILE}",True)
+
+exchange_holiday_dates = cfg.get("info", "exchange_holiday_dates").split(",") # List of holidays in the format 'YYYY-MM-DD'
+if datetime.date.today().strftime("%Y-%m-%d") in exchange_holiday_dates:
+    iLog(f"Today {datetime.date.today().strftime('%Y-%m-%d')} is exchange holiday. Exiting the program.",True,True)
+    sys.exit(0)
+
 
 # Nifty LTP and Lot Values for risk_profile High
 nifty_ce_max_price_limit_risk_H = float(cfg.get("info", "nifty_ce_max_price_limit_risk_H")) # 15
@@ -1302,8 +1300,6 @@ short_strangle_flag = False
 # Time interval in seconds. Order processing happens after every interval seconds
 interval_seconds = int(cfg.get("info", "interval_seconds"))   # 30
 
-#List of thursdays when its NSE holiday
-weekly_expiry_holiday_dates = cfg.get("info", "weekly_expiry_holiday_dates").split(",") # 2023-01-26,2023-03-30,2024-08-15
 
 # List of days in number for which next week expiry needs to be selected, else use current week expiry
 next_week_expiry_days = list(map(int,cfg.get("info", "next_week_expiry_days").split(",")))
@@ -1321,12 +1317,13 @@ carry_till_expiry_price = float(cfg.get("info", "carry_till_expiry_price"))  # 2
 
 # stratgy2_enabled = int(cfg.get("info", "stratgy2_enabled"))
 
-###### Realtime Config Parameters for the first user  #################
+###### Realtime Config Parameters for the first time  #################
 # replicate the below in get_realtime_config()
 option_sell_type = cfg.get("realtime", "option_sell_type")
 stratgy1_entry_time = int(cfg.get("realtime", "stratgy1_entry_time"))
 stratgy2_entry_time = int(cfg.get("realtime", "stratgy2_entry_time"))
-
+kill_switch = int(cfg.get("realtime", "kill_switch"))  # If 1 exit the program
+#############################################################################
 
 # profit_booking_qty_perc = int(cfg.get("info", "profit_booking_qty_perc"))  
 eod_process_time = int(cfg.get("info", "eod_process_time")) # Time at which the eod process needs to run. Usually final profit/loss booking(in case of expiry)
@@ -1448,15 +1445,15 @@ dow = datetime.date.today().isoweekday()    # Also used in placing orders
 next_expiry_date = datetime.date.today() + datetime.timedelta( ((3-datetime.date.today().weekday()) % 7)+7 )
 curr_expiry_date = datetime.date.today() + datetime.timedelta( ((3-datetime.date.today().weekday()) % 7))
 
-curr_expiry_date_BFO = datetime.date.today() + datetime.timedelta( ((1-datetime.date.today().weekday()) % 7))
+curr_expiry_date_BFO = datetime.date.today() + datetime.timedelta( ((3-datetime.date.today().weekday()) % 7))   # 1 for Tue, 3 for Thu expiry
 
-if str(curr_expiry_date) in weekly_expiry_holiday_dates :
+if (str(curr_expiry_date) in exchange_holiday_dates) and (curr_expiry_date.weekday()==4):  # If current expiry is holiday and its Thu then move to previous day:
     curr_expiry_date = curr_expiry_date - datetime.timedelta(days=1)
 
-if str(next_expiry_date) in weekly_expiry_holiday_dates :
+if (str(next_expiry_date) in exchange_holiday_dates) and (next_expiry_date.weekday()==4):
     next_expiry_date = next_expiry_date - datetime.timedelta(days=1)
 
-if str(curr_expiry_date_BFO) in weekly_expiry_holiday_dates :
+if (str(curr_expiry_date_BFO) in exchange_holiday_dates) and (curr_expiry_date_BFO.weekday()==4):  # If current expiry is holiday and its Thu then move to previous day:
     curr_expiry_date_BFO = curr_expiry_date_BFO - datetime.timedelta(days=1)
 
 
@@ -1535,9 +1532,8 @@ lst_sensex_opt = df_BFO[ ((df_BFO.strike>=sensex_atm-3000) & (df_BFO.strike<=sen
 # Test Area
 
 # for kiteuser in kite_users:
-#     place_BSE_option_orders_fixed(kiteuser)
-#     book_profit_eod(kiteuser) 
-
+#     place_NSE_option_orders_fixed(kiteuser)
+# #     book_profit_eod(kiteuser) 
 
 # print("Test Complete")
 # sys.exit(0)
@@ -1606,7 +1602,9 @@ while cur_HHMM > 913 and cur_HHMM < 1531:
         nxt_2min = time.time() + (2 * 60)
         iLog("In 2 mins block")
         get_realtime_config()
-
+        if kill_switch == 1:
+            iLog("Kill switch is set to 1. Exiting the program.",True,True)
+            sys.exit(0)
 
     # Print MTM for each user every 5 mins
     if time.time()>nxt_5min:
