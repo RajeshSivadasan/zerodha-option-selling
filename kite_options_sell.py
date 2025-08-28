@@ -8,7 +8,8 @@
 # Autoupdate latest version from github using wget and rawurl of this script from github 
 
 # 1.4.5 Impemented parameterised qty for sensex, exit of algo on holidays and kill switch
-version = "1.4.5"
+# 1.4.6 Implemented nifty and sensex expiry day and execution day parameterisation
+version = "1.4.6"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -1021,7 +1022,7 @@ def strategy1():
     iLog(f"strategy1():")
     
     # Check day of week
-    if dow == 1 or dow == 2:  # Monday, Tuesday
+    if str(dow) in sensex_dow:  # Monday, Tuesday
         # for kiteuser in kite_users:
         #     place_BSE_option_orders_fixed(kiteuser) 
         with concurrent.futures.ThreadPoolExecutor(max_workers=len(kite_users)) as executor:
@@ -1035,7 +1036,7 @@ def strategy1():
 
 
 
-    elif dow == 3 or dow == 4 :  # Wednesday / Thursday
+    elif str(dow) in nifty_dow :  # Wednesday / Thursday
         # for kiteuser in kite_users: 
         #     place_NSE_option_orders_fixed(kiteuser)
         with concurrent.futures.ThreadPoolExecutor(max_workers=len(kite_users)) as executor:
@@ -1336,6 +1337,14 @@ delete_old_log_files_days = int(cfg.get("info", "delete_old_log_files_days")) # 
 book_profit_eod_processed = 0
 
 
+nifty_expiry_dow = int(cfg.get("info", "nifty_expiry_dow")) # 4  # Usually Friday
+sensex_expiry_dow = int(cfg.get("info", "sensex_expiry_dow")) # 4  # Usually Thursday
+
+
+nifty_dow = cfg.get("info", "nifty_dow").split(",")
+sensex_dow = cfg.get("info", "sensex_dow").split(",")
+
+
 # all_variables = f"INI_FILE={INI_FILE} interval_seconds={interval_seconds}"\
 #     f" stratgy1_entry_time={stratgy1_entry_time} nifty_opt_base_lot={nifty_opt_base_lot}"\
 #     f" nifty_ce_max_price_limit={nifty_ce_max_price_limit} nifty_pe_max_price_limit={nifty_pe_max_price_limit}"\
@@ -1442,10 +1451,10 @@ if len(kite_users)<1:
 # ----------------------------
 # if today is tue or wed then use next expiry else use current expiry. .isoweekday() 1 = Monday, 2 = Tuesday
 dow = datetime.date.today().isoweekday()    # Also used in placing orders 
-next_expiry_date = datetime.date.today() + datetime.timedelta( ((3-datetime.date.today().weekday()) % 7)+7 )
-curr_expiry_date = datetime.date.today() + datetime.timedelta( ((3-datetime.date.today().weekday()) % 7))
+next_expiry_date = datetime.date.today() + datetime.timedelta( (((nifty_expiry_dow-1)-datetime.date.today().weekday()) % 7)+7 )
+curr_expiry_date = datetime.date.today() + datetime.timedelta( (((nifty_expiry_dow-1)-datetime.date.today().weekday()) % 7))
 
-curr_expiry_date_BFO = datetime.date.today() + datetime.timedelta( ((3-datetime.date.today().weekday()) % 7))   # 1 for Tue, 3 for Thu expiry
+curr_expiry_date_BFO = datetime.date.today() + datetime.timedelta( (((sensex_expiry_dow)-datetime.date.today().weekday()) % 7))   # 1 for Tue, 3 for Thu expiry
 
 if (str(curr_expiry_date) in exchange_holiday_dates) and (curr_expiry_date.weekday()==4):  # If current expiry is holiday and its Thu then move to previous day:
     curr_expiry_date = curr_expiry_date - datetime.timedelta(days=1)
@@ -1458,7 +1467,7 @@ if (str(curr_expiry_date_BFO) in exchange_holiday_dates) and (curr_expiry_date_B
 
 
 
-iLog(f"dow = {dow} curr_expiry_date = {curr_expiry_date} curr_expiry_date_BFO = {curr_expiry_date_BFO} next_expiry_date = {next_expiry_date}",True)
+# iLog(f"dow = {dow} curr_expiry_date = {curr_expiry_date} curr_expiry_date_BFO = {curr_expiry_date_BFO} next_expiry_date = {next_expiry_date}",True)
 
 
 # Get the trading levels and quantity multipliers to be followed for the day .e.g on Friday only trade reversion 3rd or 4th levels to be safe
@@ -1528,9 +1537,17 @@ lst_nifty_opt = df[((df.strike>=nifty_atm-1500) & (df.strike<=nifty_atm+1500)) ]
 lst_sensex_opt = df_BFO[ ((df_BFO.strike>=sensex_atm-3000) & (df_BFO.strike<=sensex_atm+3000)) ].tradingsymbol.apply(lambda x:'BFO:'+x).tolist()
 
 
+# Print all global variables and their values
+primitive_and_structures = (int, float, bool, str, bytes, complex, type(None), dict, list, set, tuple, pd.DataFrame)
+
+iLog("Global Variables and their values:")
+global_vars = globals()
+for name, value in list(global_vars.items()):
+    if isinstance(value, primitive_and_structures) and not name.startswith("__"):
+        iLog(f"{name} = {value}")
 
 # Test Area
-
+# strategy1()
 # for kiteuser in kite_users:
 #     place_NSE_option_orders_fixed(kiteuser)
 # #     book_profit_eod(kiteuser) 
