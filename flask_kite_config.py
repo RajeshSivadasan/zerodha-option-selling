@@ -1,4 +1,4 @@
-from flask import Flask, request, jsonify, render_template_string, redirect, url_for, session, flash
+from flask import Flask, request, jsonify, render_template_string, redirect, url_for, session, flash, send_file
 import configparser
 import os
 import glob
@@ -8,7 +8,7 @@ app.secret_key = 'your_secret_key_here'  # Change this!
 INI_FILE = r'kite_options_sell.ini'
 
 # --- Simple Auth ---
-USERNAME = 'xxxxx'
+USERNAME = 'xxxxxx'
 PASSWORD = 'xxxxxxxx'  # Change this!
 
 def login_required(f):
@@ -58,9 +58,14 @@ TEMPLATE_INDEX = """
     <li class="list-group-item"><a href="{{ url_for('show_realtime') }}">Edit [realtime]</a></li>
     <li class="list-group-item"><a href="{{ url_for('list_users_html') }}">Edit Users</a></li>
   </ul>
-  <form action="{{ url_for('show_log') }}" method="get" class="mt-3">
-    <button type="submit" class="btn btn-info">Show Latest Log File</button>
-  </form>
+  <div class="mt-3 d-flex gap-2">
+    <form action="{{ url_for('show_log') }}" method="get">
+      <button type="submit" class="btn btn-info">Show Latest Log File</button>
+    </form>
+    <form action="{{ url_for('download_log') }}" method="get">
+      <button type="submit" class="btn btn-success">Download Latest Log File</button>
+    </form>
+  </div>
 </div>
 </body>
 </html>
@@ -384,6 +389,19 @@ def show_log():
     </body>
     </html>
     """, log_content=log_content, log_file_name=log_file_name)
+
+@app.route('/download_log')
+@login_required
+def download_log():
+    log_dir = "./log"
+    log_files = sorted(glob.glob(os.path.join(log_dir, "*.log")), key=os.path.getmtime, reverse=True)
+    if log_files:
+        log_file_path = log_files[0]
+        return send_file(log_file_path, as_attachment=True)
+    else:
+        flash("No log files found.")
+        return redirect(url_for('index'))
+
 
 if __name__ == '__main__':
     # app.run(debug=True)
