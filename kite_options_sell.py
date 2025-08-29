@@ -8,7 +8,7 @@
 # Autoupdate latest version from github using wget and rawurl of this script from github 
 
 # 1.4.5 Impemented parameterised qty for sensex, exit of algo on holidays and kill switch
-# 1.4.6 Implemented nifty and sensex expiry day and execution day parameterisation
+# 1.4.6 Implemented nifty and sensex expiry day and trade days parameterisation
 version = "1.4.6"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
@@ -1022,7 +1022,7 @@ def strategy1():
     iLog(f"strategy1():")
     
     # Check day of week
-    if str(dow) in sensex_dow:  # Monday, Tuesday
+    if str(dow) in sensex_trade_days:  # Monday, Tuesday
         # for kiteuser in kite_users:
         #     place_BSE_option_orders_fixed(kiteuser) 
         with concurrent.futures.ThreadPoolExecutor(max_workers=len(kite_users)) as executor:
@@ -1036,7 +1036,7 @@ def strategy1():
 
 
 
-    elif str(dow) in nifty_dow :  # Wednesday / Thursday
+    elif str(dow) in nifty_trade_days :  # Wednesday / Thursday
         # for kiteuser in kite_users: 
         #     place_NSE_option_orders_fixed(kiteuser)
         with concurrent.futures.ThreadPoolExecutor(max_workers=len(kite_users)) as executor:
@@ -1137,11 +1137,11 @@ def book_profit_eod(kiteuser):
 
 def get_realtime_config():
     ''''
-    Set the realtime configuration parmeters after each minute 
+    Set the realtime configuration parmeters after each minute or so
     '''
     global option_sell_type, stratgy1_entry_time, stratgy2_entry_time, kill_switch
 
-    iLog("get_realtime_config") 
+    iLog("get_realtime_config():") 
     cfg.read(INI_FILE)
 
     option_sell_type = cfg.get("realtime", "option_sell_type")
@@ -1341,8 +1341,8 @@ nifty_expiry_dow = int(cfg.get("info", "nifty_expiry_dow")) # 4  # Usually Frida
 sensex_expiry_dow = int(cfg.get("info", "sensex_expiry_dow")) # 4  # Usually Thursday
 
 
-nifty_dow = cfg.get("info", "nifty_dow").split(",")
-sensex_dow = cfg.get("info", "sensex_dow").split(",")
+nifty_trade_days = cfg.get("info", "nifty_trade_days").split(",")
+sensex_trade_days = cfg.get("info", "sensex_trade_days").split(",")
 
 
 # all_variables = f"INI_FILE={INI_FILE} interval_seconds={interval_seconds}"\
