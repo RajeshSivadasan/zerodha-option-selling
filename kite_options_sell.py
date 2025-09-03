@@ -9,7 +9,9 @@
 
 # 1.4.5 Impemented parameterised qty for sensex, exit of algo on holidays and kill switch
 # 1.4.6 Implemented nifty and sensex expiry day and trade days parameterisation
-version = "1.4.6"
+# 1.4.7 Fixed current BFO expiry bug 
+
+version = "1.4.7"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -157,7 +159,6 @@ def iLog(strMsg,sendTeleMsg=False,publishToChannel=False):
 ########################################################
 #        Declare Functions
 ########################################################
-
 def get_pivot_points(instrument_token):
     ''' Returns Pivot points dictionary for a given instrument token using previous day values
     '''
@@ -1182,6 +1183,37 @@ def delete_old_log_files(log_dir="./log", days=30):
     iLog(f"Deleted {deleted} log files older than {days} days from {log_dir}")
 
 
+def nth_weekday_of_current_month(n, weekday):
+    """
+    Find the nth occurrence of a given weekday in the current month.
+    
+    Parameters:
+        n (int): occurrence (e.g., 1=first, 2=second, 4=fourth, etc.)
+        weekday (int): 1=Monday, 2=Tuesday, ..., 7=Sunday
+    Usage:
+    print("4th Monday:", nth_weekday_of_current_month(4, 1))   # Monday = 1
+    print("2nd Friday:", nth_weekday_of_current_month(2, 5))  # Friday = 5
+    
+    """
+    today = datetime.date.today()
+    year, month = today.year, today.month
+
+    # First day of the month
+    first_day = datetime.date(year, month, 1)
+
+    # Find the first given weekday in the month
+    days_to_weekday = (weekday - first_day.isoweekday() + 7) % 7
+    first_given_weekday = first_day + datetime.timedelta(days=days_to_weekday)
+
+    # Add (n-1) weeks to get nth weekday
+    nth_weekday = first_given_weekday + datetime.timedelta(weeks=n-1)
+
+    # Ensure it's still within the same month
+    if nth_weekday.month != month:
+        return None  # nth weekday doesn't exist in this month
+
+    return nth_weekday
+
 ######## Strategy 1: Sell both CE and PE @<=15
 # No SL, only Mean reversion(averaging) to be applied for leg with -ve MTM
 
@@ -1454,15 +1486,15 @@ dow = datetime.date.today().isoweekday()    # Also used in placing orders
 next_expiry_date = datetime.date.today() + datetime.timedelta( (((nifty_expiry_dow-1)-datetime.date.today().weekday()) % 7)+7 )
 curr_expiry_date = datetime.date.today() + datetime.timedelta( (((nifty_expiry_dow-1)-datetime.date.today().weekday()) % 7))
 
-curr_expiry_date_BFO = datetime.date.today() + datetime.timedelta( (((sensex_expiry_dow)-datetime.date.today().weekday()) % 7))   # 1 for Tue, 3 for Thu expiry
+curr_expiry_date_BFO = datetime.date.today() + datetime.timedelta( (((sensex_expiry_dow-1)-datetime.date.today().weekday()) % 7))   # 1 for Tue, 3 for Thu expiry
 
-if (str(curr_expiry_date) in exchange_holiday_dates) and (curr_expiry_date.weekday()==4):  # If current expiry is holiday and its Thu then move to previous day:
+if (str(curr_expiry_date) in exchange_holiday_dates) and (curr_expiry_date.weekday()==nifty_expiry_dow):  # If current expiry is holiday and its Thu then move to previous day:
     curr_expiry_date = curr_expiry_date - datetime.timedelta(days=1)
 
-if (str(next_expiry_date) in exchange_holiday_dates) and (next_expiry_date.weekday()==4):
+if (str(next_expiry_date) in exchange_holiday_dates) and (next_expiry_date.weekday()==nifty_expiry_dow):
     next_expiry_date = next_expiry_date - datetime.timedelta(days=1)
 
-if (str(curr_expiry_date_BFO) in exchange_holiday_dates) and (curr_expiry_date_BFO.weekday()==4):  # If current expiry is holiday and its Thu then move to previous day:
+if (str(curr_expiry_date_BFO) in exchange_holiday_dates) and (curr_expiry_date_BFO.weekday()==sensex_expiry_dow):  # If current expiry is holiday and its Thu then move to previous day:
     curr_expiry_date_BFO = curr_expiry_date_BFO - datetime.timedelta(days=1)
 
 
@@ -1537,20 +1569,30 @@ lst_nifty_opt = df[((df.strike>=nifty_atm-1500) & (df.strike<=nifty_atm+1500)) ]
 lst_sensex_opt = df_BFO[ ((df_BFO.strike>=sensex_atm-3000) & (df_BFO.strike<=sensex_atm+3000)) ].tradingsymbol.apply(lambda x:'BFO:'+x).tolist()
 
 
+if not lst_nifty_opt and str(dow) in nifty_trade_days:
+    iLog("No Nifty options found for trading. Exiting the program.",True,True)
+    sys.exit(0)
+
+if not lst_sensex_opt and str(dow) in sensex_trade_days:
+    iLog("No Sensex options found for trading. Exiting the program.",True,True)
+    sys.exit(0) 
+
 # Print all global variables and their values
-primitive_and_structures = (int, float, bool, str, bytes, complex, type(None), dict, list, set, tuple, pd.DataFrame)
+primitive_and_structures = (int, float, bool, str, dict, list, set, tuple, pd.DataFrame)
 
 iLog("Global Variables and their values:")
 global_vars = globals()
 for name, value in list(global_vars.items()):
-    if isinstance(value, primitive_and_structures) and not name.startswith("__"):
+    if isinstance(value, primitive_and_structures) and not name.startswith("__") and name not in ['global_vars','primitive_and_structures','dict_token_expiry']:
         iLog(f"{name} = {value}")
+
+# ['global_vars','primitive_and_structures','pd', 'np', 'kite', 'cfg', 'datetime', 'time', 'requests', 'json', 'pyotp', 'KiteConnect', 'urlparse', 'parse_qs', 'Zerodha']:
 
 # Test Area
 # strategy1()
 # for kiteuser in kite_users:
 #     place_NSE_option_orders_fixed(kiteuser)
-# #     book_profit_eod(kiteuser) 
+#     book_profit_eod(kiteuser) 
 
 # print("Test Complete")
 # sys.exit(0)
