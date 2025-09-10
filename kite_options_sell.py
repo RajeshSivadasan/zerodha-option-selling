@@ -1,17 +1,15 @@
 # Todo:
-# In book_profit_PERC(), use of partial_profit_booked_flg logic to be revisited as it is not addressing multiple positions and reentry cases 
-# Also Sensex and nifty options to be handled separately in the above function 
+# Reentry\restructure  orders after squareoff or when premium goes down
 # Need to check and update or cancel existing order before placcing squareoff order
-# process_orders() need restructuring
+# 
 # If dow is 5,1,2 and MTM is below -1% then no order to be placed that day and wait for next day
 # carry_till_expiry_price ? Do we really need this setting? What is the tradeoff?
 # Autoupdate latest version from github using wget and rawurl of this script from github 
 
-# 1.4.5 Impemented parameterised qty for sensex, exit of algo on holidays and kill switch
-# 1.4.6 Implemented nifty and sensex expiry day and trade days parameterisation
-# 1.4.7 Fixed current BFO expiry bug 
+# 1.4.8 Used sell_quantity as total quantity to calculate profit target amount so that full profit booking is not done 
+# Gap up to be addressed by mean reversion logic
 
-version = "1.4.7"
+version = "1.4.8"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -889,15 +887,16 @@ def process_orders(kiteuser,flg_place_orders=False):
         pass
 
     elif pos == 0:
-        mtm = round(sum(df_pos.mtm),2)
-        kiteuser["partial_profit_booked_flg"] = 0   # Reset the profit book flag to zero
-        if flg_place_orders:
-            iLog( strMsgSuffix + f" No Positions found. New orders will be placed mtm={mtm}")
-            # Below is called only one time in the strategy1() before calling process_orders() for each user
-            # get_options()                 # Refresh call and put to be traded into the global variables
-            # place_option_orders(kiteuser)   # Place orders as per the strategy designated time in the parameter 
-        else:
-            iLog(strMsgSuffix + f" No Positions found. New orders will NOT be placed as strategy1 time {stratgy1_entry_time} passed/not met. mtm={mtm}")
+        pass
+        # mtm = round(sum(df_pos.mtm),2)
+        # kiteuser["partial_profit_booked_flg"] = 0   # Reset the profit book flag to zero
+        # if flg_place_orders:
+        #     iLog( strMsgSuffix + f" No Positions found. New orders will be placed mtm={mtm}")
+        #     # Below is called only one time in the strategy1() before calling process_orders() for each user
+        #     # get_options()                 # Refresh call and put to be traded into the global variables
+        #     # place_option_orders(kiteuser)   # Place orders as per the strategy designated time in the parameter 
+        # else:
+        #     iLog(strMsgSuffix + f" No Positions found. New orders will NOT be placed as strategy1 time {stratgy1_entry_time} passed/not met. mtm={mtm}")
 
     else:
         # Check if orders are there
@@ -995,8 +994,10 @@ def get_positions(kiteuser,exchange='BOTH'):
                 df_pos["expiry"] = df_pos.instrument_token.map(dict_token_expiry)
                 # df_pos["mtm"] = ( df_pos.sell_value - df_pos.buy_value ) + (df_pos.quantity * df_pos.last_price * df_pos.multiplier)
                 df_pos["mtm"] = ( df_pos.sell_value - df_pos.buy_value ) + (df_pos.quantity * df_pos.ltp * df_pos.multiplier)
-                df_pos["profit_target_amt"] = (abs(df_pos.sell_quantity/50)*nifty_avg_margin_req_per_lot) * (kiteuser["profit_target_perc"]/100)    # used sell_quantity insted of quantity to captue net profit target
-                return df_pos[['tradingsymbol','instrument_token','quantity','mtm','profit_target_amt','ltp','expiry','exchange']]
+                df_pos["base_lot"] = df_pos["exchange"].str.strip().map({"NFO": nifty_opt_per_lot_qty , "BFO": sensex_opt_per_lot_qty})
+                df_pos["profit_target_amt"] = ((abs(df_pos["sell_quantity"] / df_pos["base_lot"]) * nifty_avg_margin_req_per_lot) * (kiteuser["profit_target_perc"] / 100))
+                # df_pos["profit_target_amt"] = (abs(df_pos.sell_quantity/50)*nifty_avg_margin_req_per_lot) * (kiteuser["profit_target_perc"]/100)    # used sell_quantity insted of quantity to captue net profit target
+                return df_pos[['tradingsymbol','instrument_token','quantity','sell_quantity','mtm','profit_target_amt','ltp','expiry','exchange']]
 
 
             # for pos in dict_positions:
@@ -1070,6 +1071,8 @@ def book_profit_PERC(kiteuser,df_pos):
             tradingsymbol = opt.tradingsymbol
             # Get the partial profit booking quantity
             
+            # round((qty/lot_size)*(per/100))*(lot_size)
+
             qty = abs(opt.quantity) * (kiteuser["profit_booking_qty_perc"]/100)
             
             if opt.exchange == 'BFO':
@@ -1081,9 +1084,9 @@ def book_profit_PERC(kiteuser,df_pos):
             iLog(strMsgSuffix + f" exchange={opt.exchange} tradingsymbol={tradingsymbol} opt.quantity={opt.quantity} qty={qty} opt.ltp={opt.ltp} carry_till_expiry_price={carry_till_expiry_price} opt.mtm={opt.mtm} opt.profit_target_amt={opt.profit_target_amt}")
             # Need to provision for partial profit booking
             if (tradingsymbol[-2:] in ('CE','PE')) and (opt.quantity < 0) and (opt.mtm > opt.profit_target_amt)  and (opt.ltp > carry_till_expiry_price) :
-                # iLog(strMsgSuffix + f" Placing Squareoff order for tradingsymbol={tradingsymbol}, qty={qty}",True)
+                iLog(strMsgSuffix + f" Placing Squareoff order for tradingsymbol={tradingsymbol}, qty={qty}",True)
                 # if place_order(kiteuser,tradingsymbol=tradingsymbol,qty=qty, transaction_type=kite.TRANSACTION_TYPE_BUY, order_type=kite.ORDER_TYPE_MARKET):
-                if place_order(kiteuser,tradingsymbol=tradingsymbol,qty=qty,limit_price=round(opt.ltp+5),transaction_type=kite.TRANSACTION_TYPE_BUY,tag="PartialBooking",exchange=opt.exchange):
+                if place_order(kiteuser,tradingsymbol=tradingsymbol,qty=qty,limit_price=0.0,transaction_type=kite.TRANSACTION_TYPE_BUY,tag="PartialBooking",exchange=opt.exchange):
                     iLog(strMsgSuffix +"partial_profit_booked_flg set to 1 ")
                     kiteuser["partial_profit_booked_flg"] = 1
 
@@ -1557,9 +1560,10 @@ dict_sensex_opt_selected = {} # for storing the details of existing older option
 # Get ATM
 nifty_atm = round(int( kite.ltp(instruments)[instruments[0]]["last_price"] ),-2)
 sensex_atm = round(int( kite.ltp(instruments)[instruments[2]]["last_price"] ),-2)
+india_vix = kite.ltp('NSE:INDIA VIX')['NSE:INDIA VIX']['last_price']
 
 
-iLog(f"Nifty ATM : {nifty_atm} sensex_atm : {sensex_atm}")
+iLog(f"Nifty ATM : {nifty_atm} Sensex ATM : {sensex_atm} India VIX : {india_vix}",True)
 
 
 
@@ -1570,11 +1574,11 @@ lst_sensex_opt = df_BFO[ ((df_BFO.strike>=sensex_atm-3000) & (df_BFO.strike<=sen
 
 
 if not lst_nifty_opt and str(dow) in nifty_trade_days:
-    iLog("No Nifty options found for trading. Exiting the program.",True,True)
+    iLog("Error. No Nifty options found for trading. Exiting the program.",True,True)
     sys.exit(0)
 
 if not lst_sensex_opt and str(dow) in sensex_trade_days:
-    iLog("No Sensex options found for trading. Exiting the program.",True,True)
+    iLog("Error. No Sensex options found for trading. Exiting the program.",True,True)
     sys.exit(0) 
 
 # Print all global variables and their values
@@ -1590,15 +1594,19 @@ for name, value in list(global_vars.items()):
 
 # Test Area
 # strategy1()
-# for kiteuser in kite_users:
+for kiteuser in kite_users:
+    process_orders(kiteuser)
 #     place_NSE_option_orders_fixed(kiteuser)
 #     book_profit_eod(kiteuser) 
 
-# print("Test Complete")
-# sys.exit(0)
+# book_profit_PERC(kite_users[0],perc=10)
+
+print("Test Complete")
+sys.exit(0)
 
 # Check current time
 cur_HHMM = int(datetime.datetime.now().strftime("%H%M"))
+last_stratgy1_triggered = cur_HHMM
 
 nxt_5min = time.time() 
 nxt_2min = time.time() 
@@ -1606,14 +1614,17 @@ nxt_2min = time.time()
 # Process as per start and end of market timing
 while cur_HHMM > 913 and cur_HHMM < 1531:
 
+    # Get Volatility index
+    # india_vix = kite.ltp('NSE:INDIA VIX')['NSE:INDIA VIX']['last_price']
+
     t1 = time.time()
 
     # Run Strategy1
-    if stratgy1_entry_time==cur_HHMM:
-        stratgy1_entry_time = 0
+    if stratgy1_entry_time==cur_HHMM and last_stratgy1_triggered != cur_HHMM:
         iLog(f"Triggering Strategy1 - Sell Far CE and PE",True,True)
         strategy1()
-    
+        last_stratgy1_triggered = cur_HHMM
+
     # Run EOD profit booking / Squareoff
     elif eod_process_time==cur_HHMM:
         if book_profit_eod_processed == 0 :
