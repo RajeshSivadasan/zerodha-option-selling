@@ -1594,15 +1594,15 @@ for name, value in list(global_vars.items()):
 
 # Test Area
 # strategy1()
-for kiteuser in kite_users:
-    process_orders(kiteuser)
+# for kiteuser in kite_users:
+#     process_orders(kiteuser)
 #     place_NSE_option_orders_fixed(kiteuser)
 #     book_profit_eod(kiteuser) 
 
 # book_profit_PERC(kite_users[0],perc=10)
 
-print("Test Complete")
-sys.exit(0)
+# print("Test Complete")
+# sys.exit(0)
 
 # Check current time
 cur_HHMM = int(datetime.datetime.now().strftime("%H%M"))
