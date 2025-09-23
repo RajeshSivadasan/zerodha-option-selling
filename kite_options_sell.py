@@ -7,9 +7,10 @@
 # Autoupdate latest version from github using wget and rawurl of this script from github 
 
 # 1.4.8 Used sell_quantity as total quantity to calculate profit target amount so that full profit booking is not done 
+# 1.4.9 initial qty feature to be put apart from base qty
 # Gap up to be addressed by mean reversion logic
 
-version = "1.4.8"
+version = "1.4.9"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -324,8 +325,8 @@ def get_options_NSE(risk_profile):
     # Check if we can use Dask to parallelize the operations
     # If no instrument token passed then get default options for both CE and PE
     # Get the CE/PE instrument data(instrument_token,last_price,type,symbol) where last_price is maximum but less than equal to option max price limit (e.g <=200)
-    df_nifty_opt_ce = df_nifty_opt[(df_nifty_opt.type=='CE') & (df_nifty_opt.last_price==df_nifty_opt[(df_nifty_opt.type=='CE') & (df_nifty_opt.last_price<=nifty_ce_max_price_limit)].last_price.max())]
-    df_nifty_opt_pe = df_nifty_opt[(df_nifty_opt.type=='PE') & (df_nifty_opt.last_price==df_nifty_opt[(df_nifty_opt.type=='PE') & (df_nifty_opt.last_price<=nifty_pe_max_price_limit)].last_price.max())]
+    df_nifty_opt_ce = df_nifty_opt[(df_nifty_opt.type=='CE') & (df_nifty_opt.last_price==df_nifty_opt[(df_nifty_opt.type=='CE') & (df_nifty_opt.last_price<=float(nifty_ce_max_price_limit[0]))].last_price.max())]
+    df_nifty_opt_pe = df_nifty_opt[(df_nifty_opt.type=='PE') & (df_nifty_opt.last_price==df_nifty_opt[(df_nifty_opt.type=='PE') & (df_nifty_opt.last_price<=float(nifty_pe_max_price_limit[0]))].last_price.max())]
 
     iLog(f"get_options_NSE(): Call selected is : {df_nifty_opt_ce.iloc[0,3]}, last_price = {df_nifty_opt_ce.iloc[0,1]}")
     iLog(f"get_options_NSE(): Put  selected is : {df_nifty_opt_pe.iloc[0,3]}, last_price = {df_nifty_opt_pe.iloc[0,1]}")
@@ -366,13 +367,13 @@ def get_options_BSE(risk_profile):
 
     sensex_ce_max_price_limit,sensex_pe_max_price_limit,_,_,_,_,_= get_sensex_ltp_values(risk_profile)
 
-    iLog(f"get_options_NSE(): risk_profile={risk_profile}, sensex_ce_max_price_limit={sensex_ce_max_price_limit}, sensex_pe_max_price_limit={sensex_pe_max_price_limit}")
+    iLog(f"get_options_BSE(): risk_profile={risk_profile}, sensex_ce_max_price_limit={sensex_ce_max_price_limit}, sensex_pe_max_price_limit={sensex_pe_max_price_limit}")
 
 
     # Check if we can use Dask to parallelize the operations
     # Get the CE/PE instrument data(instrument_token,last_price,type,symbol) where last_price is maximum but less than equal to option max price limit (e.g <=200)
-    df_sensex_opt_ce = df_sensex_opt[(df_sensex_opt.type=='CE') & (df_sensex_opt.last_price==df_sensex_opt[(df_sensex_opt.type=='CE') & (df_sensex_opt.last_price<=sensex_ce_max_price_limit)].last_price.max())]
-    df_sensex_opt_pe = df_sensex_opt[(df_sensex_opt.type=='PE') & (df_sensex_opt.last_price==df_sensex_opt[(df_sensex_opt.type=='PE') & (df_sensex_opt.last_price<=sensex_pe_max_price_limit)].last_price.max())]
+    df_sensex_opt_ce = df_sensex_opt[(df_sensex_opt.type=='CE') & (df_sensex_opt.last_price==df_sensex_opt[(df_sensex_opt.type=='CE') & (df_sensex_opt.last_price<=float(sensex_ce_max_price_limit[0]))].last_price.max())]
+    df_sensex_opt_pe = df_sensex_opt[(df_sensex_opt.type=='PE') & (df_sensex_opt.last_price==df_sensex_opt[(df_sensex_opt.type=='PE') & (df_sensex_opt.last_price<=float(sensex_pe_max_price_limit[0]))].last_price.max())]
 
     iLog(f"get_options_BSE(): Call selected is : {df_sensex_opt_ce.iloc[0,3]}, last_price = {df_sensex_opt_ce.iloc[0,1]}")
     iLog(f"get_options_BSE(): Put  selected is : {df_sensex_opt_pe.iloc[0,3]}, last_price = {df_sensex_opt_pe.iloc[0,1]}")
@@ -636,12 +637,12 @@ def place_NSE_option_orders_fixed(kiteuser):
         df_pos =  df_pos[df_pos.tradingsymbol.str.endswith(('CE','PE'),na=False)]
 
         if dict_nifty_ce["tradingsymbol"] in df_pos.tradingsymbol.values:
-            if float(dict_nifty_ce["last_price"]) <= nifty_ce_max_price_limit : # 15.0:
+            if float(dict_nifty_ce["last_price"]) <= float(nifty_ce_max_price_limit[0]) : # 15.0:
                 place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp1_lst[1]), float(nifty_ltp1_lst[0]))   # 30
                 place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp2_lst[1]), float(nifty_ltp2_lst[0]))   # 60
                 place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
             
-            elif float(dict_nifty_ce["last_price"]) > nifty_ce_max_price_limit and float(dict_nifty_ce["last_price"]) <= float(nifty_ltp1_lst[0]):  # 30
+            elif float(dict_nifty_ce["last_price"]) > float(nifty_ce_max_price_limit[0]) and float(dict_nifty_ce["last_price"]) <= float(nifty_ltp1_lst[0]):  # 30
                 place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp2_lst[1]), float(nifty_ltp2_lst[0]))   # 60
                 place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
                 place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp4_lst[1]), float(nifty_ltp4_lst[0]))   # 120
@@ -658,12 +659,12 @@ def place_NSE_option_orders_fixed(kiteuser):
 
         
         if dict_nifty_pe["tradingsymbol"] in df_pos.tradingsymbol.values:
-            if float(dict_nifty_pe["last_price"]) <= nifty_pe_max_price_limit :
+            if float(dict_nifty_pe["last_price"]) <= float(nifty_pe_max_price_limit[0]) :
                 place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp1_lst[1]), float(nifty_ltp1_lst[0]))   # 30
                 place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp2_lst[1]), float(nifty_ltp2_lst[0]))   # 60
                 place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
             
-            elif float(dict_nifty_pe["last_price"]) > nifty_pe_max_price_limit and float(dict_nifty_pe["last_price"]) <= float(nifty_ltp1_lst[0]):  # 30
+            elif float(dict_nifty_pe["last_price"]) > float(nifty_pe_max_price_limit[0]) and float(dict_nifty_pe["last_price"]) <= float(nifty_ltp1_lst[0]):  # 30
                 place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp2_lst[1]), float(nifty_ltp2_lst[0]))   # 60
                 place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
                 place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp4_lst[1]), float(nifty_ltp4_lst[0]))   # 120
@@ -681,10 +682,10 @@ def place_NSE_option_orders_fixed(kiteuser):
     else:    
 
         # CE Market Order
-        place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty, 0.0)  # round(dict_nifty_ce["last_price"] - 5.0,1)
+        place_order(kiteuser, dict_nifty_ce["tradingsymbol"], nifty_opt_per_lot_qty * int(nifty_ce_max_price_limit[1]), 0.0)  # round(dict_nifty_ce["last_price"] - 5.0,1)
 
         # PE Market Order
-        place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty, 0.0)  # round(dict_nifty_pe["last_price"] - 5.0,1)
+        place_order(kiteuser, dict_nifty_pe["tradingsymbol"], nifty_opt_per_lot_qty * int(nifty_pe_max_price_limit[1]), 0.0)  # round(dict_nifty_pe["last_price"] - 5.0,1)
 
         # CE Order 2,3,4
         place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp1_lst[1]), float(nifty_ltp1_lst[0]))   # 30
@@ -762,12 +763,12 @@ def place_BSE_option_orders_fixed(kiteuser):
         df_pos =  df_pos[df_pos.tradingsymbol.str.endswith(('CE','PE'),na=False)]
 
         if dict_sensex_ce["tradingsymbol"] in df_pos.tradingsymbol.values:
-            if float(dict_sensex_ce["last_price"]) <= sensex_ce_max_price_limit :    #30.0
+            if float(dict_sensex_ce["last_price"]) <= float(sensex_ce_max_price_limit[0]) :    #30.0
                 place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp1_lst[1]), float(sensex_ltp1_lst[0]), exchange='BFO')    # 50.0,1
                 place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')    # 100.0,1
                 place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')    # 150.0,2
             
-            elif float(dict_sensex_ce["last_price"]) > sensex_ce_max_price_limit and float(dict_sensex_ce["last_price"]) <= float(sensex_ltp1_lst[0]):    # 50.0,1
+            elif float(dict_sensex_ce["last_price"]) > float(sensex_ce_max_price_limit[0]) and float(dict_sensex_ce["last_price"]) <= float(sensex_ltp1_lst[0]):    # 50.0,1
                 place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')   # 100.0,1
                 place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')   # 150.0,1
                 place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp4_lst[1]), float(sensex_ltp4_lst[0]), exchange='BFO')   # 200.0,1
@@ -782,12 +783,12 @@ def place_BSE_option_orders_fixed(kiteuser):
                 place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')   # 150.0,1
 
         if dict_sensex_pe["tradingsymbol"] in df_pos.tradingsymbol.values:
-            if float(dict_sensex_pe["last_price"]) <= sensex_pe_max_price_limit :   # 30.0
+            if float(dict_sensex_pe["last_price"]) <= float(sensex_pe_max_price_limit[0]) :   # 30.0
                 place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp1_lst[1]), float(sensex_ltp1_lst[0]), exchange='BFO')   # 50.0,1
                 place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')   # 100.0,1
                 place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')   # 150.0,1
             
-            elif float(dict_sensex_pe["last_price"]) > sensex_pe_max_price_limit and float(dict_sensex_pe["last_price"]) <= float(sensex_ltp1_lst[0]):   # 50.0,1
+            elif float(dict_sensex_pe["last_price"]) > float(sensex_pe_max_price_limit[0]) and float(dict_sensex_pe["last_price"]) <= float(sensex_ltp1_lst[0]):   # 50.0,1
                 place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')   # 100.0,1
                 place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')   # 150.0,1
                 place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp4_lst[1]), float(sensex_ltp4_lst[0]), exchange='BFO')   # 200.0,1
@@ -804,10 +805,10 @@ def place_BSE_option_orders_fixed(kiteuser):
     else:    
 
         # CE Market Order
-        place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty, 0.0,exchange='BFO')
+        place_order(kiteuser, dict_sensex_ce["tradingsymbol"], sensex_opt_per_lot_qty * int(sensex_ce_max_price_limit[1]), 0.0,exchange='BFO')
 
         # PE Market Order
-        place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty, 0.0,exchange='BFO')
+        place_order(kiteuser, dict_sensex_pe["tradingsymbol"], sensex_opt_per_lot_qty * int(sensex_pe_max_price_limit[1]), 0.0,exchange='BFO')
 
         # CE Order 2,3,4
         place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp1_lst[1]), float(sensex_ltp1_lst[0]), exchange='BFO')   # 50.0,1
@@ -1267,8 +1268,8 @@ if datetime.date.today().strftime("%Y-%m-%d") in exchange_holiday_dates:
 
 
 # Nifty LTP and Lot Values for risk_profile High
-nifty_ce_max_price_limit_risk_H = float(cfg.get("info", "nifty_ce_max_price_limit_risk_H")) # 15
-nifty_pe_max_price_limit_risk_H = float(cfg.get("info", "nifty_pe_max_price_limit_risk_H")) # 15
+nifty_ce_max_price_limit_risk_H = cfg.get("info", "nifty_ce_max_price_limit_risk_H").split(",") # 15
+nifty_pe_max_price_limit_risk_H = cfg.get("info", "nifty_pe_max_price_limit_risk_H").split(",") # 15
 # Get LTP and Lot values as list
 nifty_risk_H_ltp1_lst = cfg.get("info", "nifty_risk_H_ltp1").split(",") # 30.0 , 1
 nifty_risk_H_ltp2_lst = cfg.get("info", "nifty_risk_H_ltp2").split(",") # 60.0 , 1
@@ -1277,8 +1278,8 @@ nifty_risk_H_ltp4_lst = cfg.get("info", "nifty_risk_H_ltp4").split(",")  # 120.0
 nifty_risk_H_ltp5_lst = cfg.get("info", "nifty_risk_H_ltp5").split(",")  # 150.0 , 2
 
 # Nifty LTP and Lot Values for risk_profile Medium
-nifty_ce_max_price_limit_risk_M = float(cfg.get("info", "nifty_ce_max_price_limit_risk_M")) # 15
-nifty_pe_max_price_limit_risk_M = float(cfg.get("info", "nifty_pe_max_price_limit_risk_M")) # 15
+nifty_ce_max_price_limit_risk_M = cfg.get("info", "nifty_ce_max_price_limit_risk_M").split(",") # 15
+nifty_pe_max_price_limit_risk_M = cfg.get("info", "nifty_pe_max_price_limit_risk_M").split(",") # 15
 nifty_risk_M_ltp1_lst = cfg.get("info", "nifty_risk_M_ltp1").split(",") # 30.0 , 1
 nifty_risk_M_ltp2_lst = cfg.get("info", "nifty_risk_M_ltp2").split(",") # 60.0 , 1
 nifty_risk_M_ltp3_lst = cfg.get("info", "nifty_risk_M_ltp3").split(",") # 90.0 , 2
@@ -1287,8 +1288,8 @@ nifty_risk_M_ltp5_lst = cfg.get("info", "nifty_risk_M_ltp5").split(",")  # 150.0
 
 
 # Nifty LTP and Lot Values for risk_profile Low
-nifty_ce_max_price_limit_risk_L = float(cfg.get("info", "nifty_ce_max_price_limit_risk_L")) # 15
-nifty_pe_max_price_limit_risk_L = float(cfg.get("info", "nifty_pe_max_price_limit_risk_L")) # 15
+nifty_ce_max_price_limit_risk_L = cfg.get("info", "nifty_ce_max_price_limit_risk_L").split(",") # 15
+nifty_pe_max_price_limit_risk_L = cfg.get("info", "nifty_pe_max_price_limit_risk_L").split(",") # 15
 nifty_risk_L_ltp1_lst = cfg.get("info", "nifty_risk_L_ltp1").split(",") # 30.0 , 1
 nifty_risk_L_ltp2_lst = cfg.get("info", "nifty_risk_L_ltp2").split(",") # 60.0 , 1
 nifty_risk_L_ltp3_lst = cfg.get("info", "nifty_risk_L_ltp3").split(",") # 90.0 , 2
@@ -1298,8 +1299,8 @@ nifty_risk_L_ltp5_lst = cfg.get("info", "nifty_risk_L_ltp5").split(",")  # 150.0
 
 
 # sensex LTP and Lot Values for risk_profile High
-sensex_ce_max_price_limit_risk_H = float(cfg.get("info", "sensex_ce_max_price_limit_risk_H")) # 15
-sensex_pe_max_price_limit_risk_H = float(cfg.get("info", "sensex_pe_max_price_limit_risk_H")) # 15
+sensex_ce_max_price_limit_risk_H = cfg.get("info", "sensex_ce_max_price_limit_risk_H").split(",") # 15
+sensex_pe_max_price_limit_risk_H = cfg.get("info", "sensex_pe_max_price_limit_risk_H").split(",") # 15
 
 sensex_risk_H_ltp1_lst = cfg.get("info", "sensex_risk_H_ltp1").split(",") # 30.0 , 1
 sensex_risk_H_ltp2_lst = cfg.get("info", "sensex_risk_H_ltp2").split(",") # 60.0 , 1
@@ -1309,8 +1310,8 @@ sensex_risk_H_ltp5_lst = cfg.get("info", "sensex_risk_H_ltp5").split(",") # 150.
 
 
 # sensex LTP and Lot Values for risk_profile Medium
-sensex_ce_max_price_limit_risk_M = float(cfg.get("info", "sensex_ce_max_price_limit_risk_M")) # 15
-sensex_pe_max_price_limit_risk_M = float(cfg.get("info", "sensex_pe_max_price_limit_risk_M")) # 15
+sensex_ce_max_price_limit_risk_M = cfg.get("info", "sensex_ce_max_price_limit_risk_M").split(",") # 15
+sensex_pe_max_price_limit_risk_M = cfg.get("info", "sensex_pe_max_price_limit_risk_M").split(",") # 15
 sensex_risk_M_ltp1_lst = cfg.get("info", "sensex_risk_M_ltp1").split(",") # 30.0 , 1
 sensex_risk_M_ltp2_lst = cfg.get("info", "sensex_risk_M_ltp2").split(",") # 60.0 , 1    
 sensex_risk_M_ltp3_lst = cfg.get("info", "sensex_risk_M_ltp3").split(",") # 90.0 , 2
@@ -1319,8 +1320,8 @@ sensex_risk_M_ltp5_lst = cfg.get("info", "sensex_risk_M_ltp5").split(",") # 150.
 
 
 # sensex LTP and Lot Values for risk_profile Low   
-sensex_ce_max_price_limit_risk_L = float(cfg.get("info", "sensex_ce_max_price_limit_risk_L")) # 15
-sensex_pe_max_price_limit_risk_L = float(cfg.get("info", "sensex_pe_max_price_limit_risk_L")) # 15
+sensex_ce_max_price_limit_risk_L = cfg.get("info", "sensex_ce_max_price_limit_risk_L").split(",") # 15
+sensex_pe_max_price_limit_risk_L = cfg.get("info", "sensex_pe_max_price_limit_risk_L").split(",") # 15
 
 sensex_risk_L_ltp1_lst = cfg.get("info", "sensex_risk_L_ltp1").split(",") # 30.0 , 1
 sensex_risk_L_ltp2_lst = cfg.get("info", "sensex_risk_L_ltp2").split(",") # 60.0 , 1
@@ -1599,7 +1600,8 @@ for name, value in list(global_vars.items()):
 #     place_NSE_option_orders_fixed(kiteuser)
 #     book_profit_eod(kiteuser) 
 
-# book_profit_PERC(kite_users[0],perc=10)
+# place_NSE_option_orders_fixed(kite_users[0])
+# # book_profit_PERC(kite_users[0],perc=10)
 
 # print("Test Complete")
 # sys.exit(0)
