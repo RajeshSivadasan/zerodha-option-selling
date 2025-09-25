@@ -2,14 +2,15 @@ from flask import Flask, request, jsonify, render_template_string, redirect, url
 import configparser
 import os
 import glob
+import subprocess
 
 app = Flask(__name__)
 app.secret_key = 'your_secret_key_here'  # Change this!
 INI_FILE = r'kite_options_sell.ini'
 
 # --- Simple Auth ---
-USERNAME = 'xxxxxx'
-PASSWORD = 'xxxxxxxx'  # Change this!
+USERNAME = 'xxxxx'
+PASSWORD = 'xxxxxxx'  # Change this!
 
 def login_required(f):
     from functools import wraps
@@ -48,7 +49,7 @@ TEMPLATE_INDEX = """
   {% with messages = get_flashed_messages() %}
     {% if messages %}
       <div class="alert alert-warning">
-        {% for msg in messages %}<div>{{msg}}</div>{% endfor %}
+        {% for msg in messages %}<div>{{msg|safe}}</div>{% endfor %}
       </div>
     {% endif %}
   {% endwith %}
@@ -64,6 +65,9 @@ TEMPLATE_INDEX = """
     </form>
     <form action="{{ url_for('download_log') }}" method="get">
       <button type="submit" class="btn btn-success">Download Latest Log File</button>
+    </form>
+    <form action="{{ url_for('rerun_program') }}" method="post" onsubmit="return confirm('Are you sure you want to rerun the program?');">
+      <button type="submit" class="btn btn-danger">Rerun Program</button>
     </form>
   </div>
 </div>
@@ -402,9 +406,23 @@ def download_log():
         flash("No log files found.")
         return redirect(url_for('index'))
 
+# --- Add route to rerun the program ---
+@app.route('/rerun_program', methods=['POST'])
+@login_required
+def rerun_program():
+    try:
+        # The command to run
+        cmd = "/bin/bash -c 'cd /home/ubuntu/env_kite/scripts && source /home/ubuntu/env_kite/bin/activate && python3 kite_options_sell.py >> /home/ubuntu/env_kite/job_log 2>&1 &'"
+        # Run the command in the background
+        subprocess.Popen(cmd, shell=True)
+        flash("Rerun command executed. Check job_log for output.")
+    except Exception as e:
+        flash(f"Failed to rerun program: {e}")
+    return redirect(url_for('index'))
+
 
 if __name__ == '__main__':
     # app.run(debug=True)
     app.run(host='0.0.0.0', port=5000, debug=True)
-    # For production, set debug=False and use_reloader=False
+    # For production uncomment the below line and comment the above line, set debug=False and use_reloader=False
     # app.run(host='0.0.0.0', port=5000, debug=False, use_reloader=False)
