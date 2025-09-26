@@ -1673,9 +1673,9 @@ for name, value in list(global_vars.items()):
 #     book_profit_eod(kiteuser) 
 # place_NSE_option_orders_fixed(kite_users[0])
 # # book_profit_PERC(kite_users[0],perc=10)
-adjust_orders()
-print("Test Complete")
-sys.exit(0)
+# adjust_orders()
+# print("Test Complete")
+# sys.exit(0)
 ################# Test Area End #########################
 
 # Check current time
