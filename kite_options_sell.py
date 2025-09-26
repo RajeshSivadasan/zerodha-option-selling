@@ -1161,6 +1161,18 @@ def get_realtime_config():
     stratgy1_entry_time = int(cfg.get("realtime", "stratgy1_entry_time"))
     stratgy2_entry_time = int(cfg.get("realtime", "stratgy2_entry_time"))
     kill_switch = int(cfg.get("realtime", "kill_switch"))  # If 1 exit the program
+    if kill_switch == 1:
+        iLog("Found Kill switch set to 1 in .ini file. Exiting the program.",True,True)
+        # Reset the kill switch to 0 in the .ini file
+        cfg.set("realtime","kill_switch","0")
+        try:
+            with open(INI_FILE, 'w') as configfile:
+                cfg.write(configfile)
+                configfile.close()
+        except Exception as e:
+            iLog(f"Error updating kill_switch to 0 in the .ini file. {e}",True,True)
+
+        sys.exit(0)
 
 
 def get_pcr():
@@ -1225,6 +1237,68 @@ def nth_weekday_of_current_month(n, weekday):
         return None  # nth weekday doesn't exist in this month
 
     return nth_weekday
+
+
+def adjust_orders():
+    '''
+    Adjust orders based on the current market price and pivot points
+    '''
+    strmsgSuffix = "adjust_orders():"
+    iLog(strmsgSuffix)
+
+    for kiteuser in kite_users:
+        kite_obj = kiteuser["kite_object"]
+        df_orders = pd.DataFrame(kite_obj.orders())
+
+        strmsgSuffix = f"[{kiteuser['userid']}]|" + " adjust_orders(): " 
+
+        if df_orders.empty:
+            iLog(strmsgSuffix + "No orders found!")
+            continue
+
+        # Keep only open SELL limit option orders (CE/PE)
+        df_open = df_orders[ (df_orders['status'] == 'OPEN') & (df_orders['transaction_type'] == 'SELL') &
+            (df_orders['order_type'] == 'LIMIT') & (df_orders['tradingsymbol'].str.endswith(('CE', 'PE')))  ]
+
+        if df_open.empty:
+            iLog(strmsgSuffix + "No open sell option orders found!")
+            continue
+            
+        iLog(strmsgSuffix + f"Found {len(df_orders)} open orders")
+        # Group by contract (tradingsymbol)
+        for tradingsymbol, df_contract in df_open.groupby('tradingsymbol'):
+            lowest_price = df_contract['price'].min()
+
+            try:
+                ltp = kite_obj.ltp([f"NFO:{tradingsymbol}"])[f"NFO:{tradingsymbol}"]['last_price']
+            except Exception as e:
+                iLog(strmsgSuffix + f"Failed to fetch LTP for {tradingsymbol}. {e}")
+                continue
+
+            if ltp > 5 * lowest_price:
+                iLog(strmsgSuffix + f" {tradingsymbol}: LTP {ltp} > 4x lowest order {lowest_price}. Adjusting orders...")
+
+                # Assign new prices: 4x, 7x, 10x ... lowest_price
+                for idx, row in df_contract.iterrows():
+                    multiplier = 4 + (3 * idx)   # 3, 5, 7, ...
+                    new_price = round(lowest_price * multiplier, 1)
+                    iLog(strmsgSuffix + f"idx={idx}, multiplier={multiplier}, new_price={new_price}")
+                    
+                    try:
+                        # kite_obj.modify_order(variety=kite_obj.VARIETY_REGULAR,order_id=row['order_id'], price=new_price, quantity=row['quantity'])
+                        
+                        iLog(strmsgSuffix + f"{tradingsymbol}: Modified order {row['order_id']} -> new price {new_price}")
+                    
+                    except Exception as e:
+                        iLog(strmsgSuffix + f"{tradingsymbol}: Failed to modify order {row['order_id']}. {e}")
+                
+
+            else:
+                iLog(f"[{kiteuser['userid']}] {tradingsymbol}: LTP {ltp} is within range, lowest order price is {lowest_price}. No action.")
+
+      
+
+
 
 ######## Strategy 1: Sell both CE and PE @<=15
 # No SL, only Mean reversion(averaging) to be applied for leg with -ve MTM
@@ -1599,16 +1673,18 @@ for name, value in list(global_vars.items()):
 #     book_profit_eod(kiteuser) 
 # place_NSE_option_orders_fixed(kite_users[0])
 # # book_profit_PERC(kite_users[0],perc=10)
-# print("Test Complete")
-# sys.exit(0)
+adjust_orders()
+print("Test Complete")
+sys.exit(0)
 ################# Test Area End #########################
 
 # Check current time
 cur_HHMM = int(datetime.datetime.now().strftime("%H%M"))
 last_stratgy1_triggered = cur_HHMM
 
-nxt_5min = time.time() 
-nxt_2min = time.time() 
+nxt_2min = time.time() + (2 * 60) 
+nxt_5min = time.time() + (5 * 60)
+nxt_1hr = time.time() + (60 * 60)
 
 # Process as per start and end of market timing
 while cur_HHMM > 913 and cur_HHMM < 1531:
@@ -1666,14 +1742,13 @@ while cur_HHMM > 913 and cur_HHMM < 1531:
 
     time.sleep(interval_seconds)   # Process the loop after every n seconds
 
+
     # Get the realtime config information every 2 mins
     if time.time()>nxt_2min: 
         nxt_2min = time.time() + (2 * 60)
         iLog("In 2 mins block")
         get_realtime_config()
-        if kill_switch == 1:
-            iLog("Kill switch is set to 1. Exiting the program.",True,True)
-            sys.exit(0)
+
 
     # Print MTM for each user every 5 mins
     if time.time()>nxt_5min:
@@ -1683,6 +1758,15 @@ while cur_HHMM > 913 and cur_HHMM < 1531:
         for kiteuser in kite_users:
             df_pos = get_positions(kiteuser)
             iLog( f"[{kiteuser['userid']}]| mtm = {round(sum(df_pos.mtm),2)} net_positon = {sum(abs(df_pos.quantity))}",sendTeleMsg=True) 
+
+    # Adjust options orders on expiry of nifty and sensex
+    if time.time()>nxt_1hr:
+        nxt_1hr = time.time() + (60 * 60)
+        iLog("In 1 hr block")
+
+        if (str(dow) in nifty_expiry_dow or str(dow) in sensex_expiry_dow) and cur_HHMM < 1330:  # Do not adjust orders after 1:30 PM
+            adjust_orders()
+
 
 
     # End of While loop .. algo activities
