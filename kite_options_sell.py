@@ -1247,10 +1247,17 @@ def adjust_orders():
     iLog(strmsgSuffix)
 
     for kiteuser in kite_users:
+
+        strmsgSuffix = f"[{kiteuser['userid']}]|" + " adjust_orders(): "
+
+        if kiteuser["auto_adjust_orders"] == 0: 
+            iLog(strmsgSuffix + "Auto adjust orders disabled in .ini file. Skipping...")
+            continue
+
         kite_obj = kiteuser["kite_object"]
         df_orders = pd.DataFrame(kite_obj.orders())
 
-        strmsgSuffix = f"[{kiteuser['userid']}]|" + " adjust_orders(): " 
+        iLog(strmsgSuffix + f"Total orders fetched: {df_orders}") 
 
         if df_orders.empty:
             iLog(strmsgSuffix + "No orders found!")
@@ -1264,7 +1271,7 @@ def adjust_orders():
             iLog(strmsgSuffix + "No open sell option orders found!")
             continue
             
-        iLog(strmsgSuffix + f"Found {len(df_orders)} open orders")
+        iLog(strmsgSuffix + f"Found open orders:\n {df_open}")    # {len(df_open)}
         # Group by contract (tradingsymbol)
         for tradingsymbol, df_contract in df_open.groupby('tradingsymbol'):
             lowest_price = df_contract['price'].min()
@@ -1276,7 +1283,7 @@ def adjust_orders():
                 continue
 
             if ltp > 5 * lowest_price:
-                iLog(strmsgSuffix + f" {tradingsymbol}: LTP {ltp} > 4x lowest order {lowest_price}. Adjusting orders...")
+                iLog(strmsgSuffix + f"{tradingsymbol}: LTP {ltp} > 4x lowest order {lowest_price}. Adjusting orders...")
 
                 # Assign new prices: 4x, 7x, 10x ... lowest_price
                 for idx, row in df_contract.iterrows():
@@ -1294,7 +1301,7 @@ def adjust_orders():
                 
 
             else:
-                iLog(f"[{kiteuser['userid']}] {tradingsymbol}: LTP {ltp} is within range, lowest order price is {lowest_price}. No action.")
+                iLog(strmsgSuffix + f"{tradingsymbol}: LTP {ltp} is within range, lowest order price is {lowest_price}. No action.")
 
       
 
@@ -1513,6 +1520,7 @@ for section in cfg.sections():
         user['auto_profit_booking'] = int(cfg.get(section, "auto_profit_booking"))
         user['sensex_opt_base_lot'] = int(cfg.get(section, "sensex_opt_base_lot"))
         user['risk_profile'] = cfg.get(section, "risk_profile")   # H | M | L
+        user['auto_adjust_orders'] = int(cfg.get(section, "auto_adjust_orders"))
 
 
 
