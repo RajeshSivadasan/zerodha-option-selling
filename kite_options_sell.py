@@ -1772,7 +1772,7 @@ while cur_HHMM > 913 and cur_HHMM < 1531:
         nxt_1hr = time.time() + (60 * 60)
         iLog("In 1 hr block")
 
-        if (str(dow) in nifty_expiry_dow or str(dow) in sensex_expiry_dow) and cur_HHMM < 1330:  # Do not adjust orders after 1:30 PM
+        if (dow==nifty_expiry_dow or dow==sensex_expiry_dow) and cur_HHMM < 1330:  # Do not adjust orders after 1:30 PM
             adjust_orders()
 
 
