@@ -9,9 +9,10 @@
 # 1.4.8 Used sell_quantity as total quantity to calculate profit target amount so that full profit booking is not done 
 # 1.4.9 initial qty feature to be put apart from base qty
 # 1.5.0 Adjust orders on expiry procedure added
+# 1.5.1 fixed book_profit_eod to pickup -ve quantities to squareoff first. excluded kite_users in the variable print loop as it prints passwords
 # Gap up to be addressed by mean reversion logic
 
-version = "1.5.0"
+version = "1.5.1"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -1111,6 +1112,8 @@ def book_profit_eod(kiteuser):
     
     df_pos =  df_pos[df_pos.tradingsymbol.str.endswith(('CE','PE'),na=False)]
 
+    df_pos.sort_values(by="quantity", inplace=True)
+
     if df_pos.empty:
         iLog(strMsgSuffix + " No positions found to book profit at EOD")
         return
@@ -1669,7 +1672,7 @@ primitive_and_structures = (int, float, bool, str, dict, list, set, tuple, pd.Da
 iLog("Global Variables and their values:")
 global_vars = globals()
 for name, value in list(global_vars.items()):
-    if isinstance(value, primitive_and_structures) and not name.startswith("__") and name not in ['global_vars','primitive_and_structures','dict_token_expiry']:
+    if isinstance(value, primitive_and_structures) and not name.startswith("__") and name not in ['global_vars','primitive_and_structures','dict_token_expiry','kite_users']:
         iLog(f"{name} = {value}")
 
 
