@@ -10,9 +10,10 @@
 # 1.4.9 initial qty feature to be put apart from base qty
 # 1.5.0 Adjust orders on expiry procedure added
 # 1.5.1 fixed book_profit_eod to pickup -ve quantities to squareoff first. excluded kite_users in the variable print loop as it prints passwords
+# 1.5.2 fixed issue with expiry date which falls on holidays; Shutdown VM on exchange holidays
 # Gap up to be addressed by mean reversion logic
 
-version = "1.5.1"
+version = "1.5.2"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -1165,7 +1166,7 @@ def get_realtime_config():
     stratgy2_entry_time = int(cfg.get("realtime", "stratgy2_entry_time"))
     kill_switch = int(cfg.get("realtime", "kill_switch"))  # If 1 exit the program
     if kill_switch == 1:
-        iLog("Found Kill switch set to 1 in .ini file. Exiting the program.",True,True)
+        iLog("Found Kill switch set to 1 in .ini file. Program to be Aborted.",True,True)
         # Reset the kill switch to 0 in the .ini file
         cfg.set("realtime","kill_switch","0")
         try:
@@ -1175,6 +1176,7 @@ def get_realtime_config():
         except Exception as e:
             iLog(f"Error updating kill_switch to 0 in the .ini file. {e}",True,True)
 
+        iLog("Kill switch reset to 0. Exiting the program.",True,True)
         sys.exit(0)
 
 
@@ -1286,7 +1288,7 @@ def adjust_orders():
                 continue
 
             if ltp > 5 * lowest_price:
-                iLog(strmsgSuffix + f"{tradingsymbol}: LTP {ltp} > 4x lowest order {lowest_price}. Adjusting orders...")
+                iLog(strmsgSuffix + f"{tradingsymbol}: LTP {ltp} > 5x lowest order {lowest_price}. Adjusting orders...")
 
                 # Assign new prices: 4x, 7x, 10x ... lowest_price
                 for idx, row in df_contract.iterrows():
@@ -1306,7 +1308,26 @@ def adjust_orders():
             else:
                 iLog(strmsgSuffix + f"{tradingsymbol}: LTP {ltp} is within range, lowest order price is {lowest_price}. No action.")
 
-      
+
+def shutdown_oracle_vm():
+    import oci
+
+    config = oci.config.from_file()
+
+    # Create a Compute Client
+    compute_client = oci.core.ComputeClient(config)
+
+    # Specify your instance OCID
+    instance_id = "ocid1.instance.oc1.ap-mumbai-1.anrg6ljrm7hai7ac6fqoxa3eeghdw3dskz6hshfreulm6wmcll3mspws2ygq"
+
+    # Shutdown (Soft Stop) the instance
+    try:
+        response = compute_client.instance_action(instance_id, "SOFTSTOP")
+        time.sleep(2)
+        iLog(f"VM Shutdown request sent. Current state:{response.data.lifecycle_state}",True,True )
+
+    except Exception as e:
+        iLog(f"Error occurred while trying to shutdown the instance:{str(e)}",True,True)      
 
 
 
@@ -1355,7 +1376,8 @@ iLog(f"Logging to file :{LOG_FILE}",True)
 
 exchange_holiday_dates = cfg.get("info", "exchange_holiday_dates").split(",") # List of holidays in the format 'YYYY-MM-DD'
 if datetime.date.today().strftime("%Y-%m-%d") in exchange_holiday_dates:
-    iLog(f"Today {datetime.date.today().strftime('%Y-%m-%d')} is exchange holiday. Exiting the program.",True,True)
+    iLog(f"Today {datetime.date.today().strftime('%Y-%m-%d')} is exchange holiday. Initiating VM shutdown and exiting the program.",True,True)
+    shutdown_oracle_vm()
     sys.exit(0)
 
 
@@ -1571,18 +1593,18 @@ if len(kite_users)<1:
 # ----------------------------
 # if today is tue or wed then use next expiry else use current expiry. .isoweekday() 1 = Monday, 2 = Tuesday
 dow = datetime.date.today().isoweekday()    # Also used in placing orders 
-next_expiry_date = datetime.date.today() + datetime.timedelta( (((nifty_expiry_dow-1)-datetime.date.today().weekday()) % 7)+7 )
-curr_expiry_date = datetime.date.today() + datetime.timedelta( (((nifty_expiry_dow-1)-datetime.date.today().weekday()) % 7))
+next_expiry_date = datetime.date.today() + datetime.timedelta( (((nifty_expiry_dow)-datetime.date.today().isoweekday()) % 7)+7 )
+curr_expiry_date = datetime.date.today() + datetime.timedelta( (((nifty_expiry_dow)-datetime.date.today().isoweekday()) % 7))
 
-curr_expiry_date_BFO = datetime.date.today() + datetime.timedelta( (((sensex_expiry_dow-1)-datetime.date.today().weekday()) % 7))   # 1 for Tue, 3 for Thu expiry
+curr_expiry_date_BFO = datetime.date.today() + datetime.timedelta( (((sensex_expiry_dow)-datetime.date.today().isoweekday()) % 7))   # 1 for Tue, 3 for Thu expiry
 
-if (str(curr_expiry_date) in exchange_holiday_dates) and (curr_expiry_date.weekday()==nifty_expiry_dow):  # If current expiry is holiday and its Thu then move to previous day:
+if (str(curr_expiry_date) in exchange_holiday_dates) and (curr_expiry_date.isoweekday()==nifty_expiry_dow):  # If current expiry is holiday and its Thu then move to previous day:
     curr_expiry_date = curr_expiry_date - datetime.timedelta(days=1)
 
-if (str(next_expiry_date) in exchange_holiday_dates) and (next_expiry_date.weekday()==nifty_expiry_dow):
+if (str(next_expiry_date) in exchange_holiday_dates) and (next_expiry_date.isoweekday()==nifty_expiry_dow):
     next_expiry_date = next_expiry_date - datetime.timedelta(days=1)
 
-if (str(curr_expiry_date_BFO) in exchange_holiday_dates) and (curr_expiry_date_BFO.weekday()==sensex_expiry_dow):  # If current expiry is holiday and its Thu then move to previous day:
+if (str(curr_expiry_date_BFO) in exchange_holiday_dates) and (curr_expiry_date_BFO.isoweekday()==sensex_expiry_dow):  # If current expiry is holiday and its Thu then move to previous day:
     curr_expiry_date_BFO = curr_expiry_date_BFO - datetime.timedelta(days=1)
 
 
@@ -1775,7 +1797,7 @@ while cur_HHMM > 913 and cur_HHMM < 1531:
         nxt_1hr = time.time() + (60 * 60)
         iLog("In 1 hr block")
 
-        if (dow==nifty_expiry_dow or dow==sensex_expiry_dow) and cur_HHMM < 1330:  # Do not adjust orders after 1:30 PM
+        if (curr_expiry_date == datetime.date.today() or curr_expiry_date_BFO == datetime.date.today()) and cur_HHMM < 1330:  # Do not adjust orders after 1:30 PM
             adjust_orders()
 
 
