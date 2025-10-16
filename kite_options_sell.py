@@ -950,14 +950,14 @@ def process_orders(kiteuser,flg_place_orders=False):
                         iLog(strMsgSuffix + f" Squareoff Order to be placed for tradingsymbol={tradingsymbol} qty={qty} opt.ltp={opt.ltp} expiry={opt.expiry} carry_till_expiry_price={carry_till_expiry_price} opt.mtm={opt.mtm} opt.profit_target_amt={opt.profit_target_amt}")
                         if qty > 0 :
                             transaction_type = kite.TRANSACTION_TYPE_SELL
-                            limit_price = round(opt.ltp - 5)
+                            # limit_price = round(opt.ltp - 5)
                         else:
                             transaction_type = kite.TRANSACTION_TYPE_BUY
-                            limit_price = round(opt.ltp + 5)
+                            # limit_price = round(opt.ltp + 5)
 
                         qty = abs(qty)
                         
-                        place_order(kiteuser, tradingsymbol=tradingsymbol, qty=qty, limit_price=limit_price, transaction_type=transaction_type)
+                        place_order(kiteuser, tradingsymbol=tradingsymbol, qty=qty, transaction_type=transaction_type, exchange=opt.exchange)
 
             else:
                 iLog(strMsgSuffix + " Mean reversion orders disabled as it uses Pivot Points. Can be revisited in future if required.")
