@@ -945,22 +945,25 @@ def process_orders(kiteuser,flg_place_orders=False):
                 iLog(strMsgSuffix + f" Booking Loss for option positions. MTM {mtm} current_mtm_perc={current_mtm_perc} loss_limit_perc={loss_limit_perc}")
                 for opt in df_pos.itertuples():
                     tradingsymbol = opt.tradingsymbol
-                    if (tradingsymbol[-2:] in ('CE','PE')) and abs(opt.quantity)>0:
+                    if (tradingsymbol[-2:] in ('CE','PE')) and (abs(opt.quantity)>0) and (opt.expiry == datetime.date.today()):
                         qty = int(opt.quantity)
-                        iLog(strMsgSuffix + f" Squareoff Order to be placed for tradingsymbol={tradingsymbol} qty={qty} opt.ltp={opt.ltp} expiry={opt.expiry} carry_till_expiry_price={carry_till_expiry_price} opt.mtm={opt.mtm} opt.profit_target_amt={opt.profit_target_amt}")
-                        if qty > 0 :
-                            transaction_type = kite.TRANSACTION_TYPE_SELL
-                            # limit_price = round(opt.ltp - 5)
-                        else:
-                            transaction_type = kite.TRANSACTION_TYPE_BUY
-                            # limit_price = round(opt.ltp + 5)
-
-                        qty = abs(qty)
+                        opt_loss_perc = round((opt.mtm / ((abs(opt.quantity)/opt.base_lot)*nifty_avg_margin_req_per_lot))*100,1)
                         
-                        place_order(kiteuser, tradingsymbol=tradingsymbol, qty=qty, transaction_type=transaction_type, exchange=opt.exchange)
+                        if abs(opt_loss_perc) > loss_limit_perc:
+                            iLog(strMsgSuffix + f" Squareoff Order to be placed for tradingsymbol={tradingsymbol} qty={qty} opt.ltp={opt.ltp} expiry={opt.expiry} carry_till_expiry_price={carry_till_expiry_price} opt.mtm={opt.mtm} opt.profit_target_amt={opt.profit_target_amt} opt_loss_perc={opt_loss_perc}")
+                            if qty > 0 :
+                                transaction_type = kite.TRANSACTION_TYPE_SELL
+                                # limit_price = round(opt.ltp - 5)
+                            else:
+                                transaction_type = kite.TRANSACTION_TYPE_BUY
+                                # limit_price = round(opt.ltp + 5)
 
-            else:
-                iLog(strMsgSuffix + " Mean reversion orders disabled as it uses Pivot Points. Can be revisited in future if required.")
+                            qty = abs(qty)
+                            
+                            place_order(kiteuser, tradingsymbol=tradingsymbol, qty=qty, transaction_type=transaction_type, exchange=opt.exchange)
+
+            # else:
+            #     iLog(strMsgSuffix + " Mean reversion orders disabled as it uses Pivot Points. Can be revisited in future if required.")
                 # # Apply Mean Reversion
                 # # Check if order is alredy there and pending
                 # iLog(strMsgSuffix + " Checking existing positions and applying Mean Reversion orders if not already present and mtm<100")
