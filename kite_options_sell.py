@@ -1282,7 +1282,7 @@ def adjust_orders():
             lowest_price = df_contract['price'].min()
 
             try:
-                ltp = kite_obj.ltp([f"NFO:{tradingsymbol}"])[f"NFO:{tradingsymbol}"]['last_price']
+                ltp = kite.ltp([f"NFO:{tradingsymbol}"])[f"NFO:{tradingsymbol}"]['last_price']
             except Exception as e:
                 iLog(strmsgSuffix + f"Failed to fetch LTP for {tradingsymbol}. {e}")
                 continue
@@ -1294,10 +1294,10 @@ def adjust_orders():
                 for idx, row in df_contract.iterrows():
                     multiplier = 4 + (3 * idx)   # 3, 5, 7, ...
                     new_price = round(lowest_price * multiplier, 1)
-                    iLog(strmsgSuffix + f"idx={idx}, multiplier={multiplier}, new_price={new_price}")
+                    iLog(strmsgSuffix + f"idx={idx}, multiplier={multiplier}, new_price={new_price} qty={row['quantity']}")
                     
                     try:
-                        # kite_obj.modify_order(variety=kite_obj.VARIETY_REGULAR,order_id=row['order_id'], price=new_price, quantity=row['quantity'])
+                        kite_obj.modify_order(variety=kite_obj.VARIETY_REGULAR,order_id=row['order_id'], price=new_price, quantity=abs(row['quantity']))
                         
                         iLog(strmsgSuffix + f"{tradingsymbol}: Modified order {row['order_id']} -> new price {new_price}")
                     
