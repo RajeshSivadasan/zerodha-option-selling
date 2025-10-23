@@ -1,4 +1,5 @@
 # Todo:
+# Check API subscription expiry date of RajPaid app at https://developers.kite.trade/apps and ensure its extended before expiry 10-Jan-2026
 # Reentry\restructure  orders after squareoff or when premium goes down
 # Need to check and update or cancel existing order before placcing squareoff order
 # 
@@ -11,9 +12,11 @@
 # 1.5.0 Adjust orders on expiry procedure added
 # 1.5.1 fixed book_profit_eod to pickup -ve quantities to squareoff first. excluded kite_users in the variable print loop as it prints passwords
 # 1.5.2 fixed issue with expiry date which falls on holidays; Shutdown VM on exchange holidays
+# 1.5.3 Futures trading implemented
 # Gap up to be addressed by mean reversion logic
 
-version = "1.5.2"
+
+version = "1.5.3"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -831,13 +834,13 @@ def place_BSE_option_orders_fixed(kiteuser):
         place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')    # 150.0,1
 
 
-def place_order(kiteuser,tradingsymbol,qty,limit_price=None,transaction_type="SELL",order_type="LIMIT",tag="kite_options_sell",exchange="NFO"):
+def place_order(kiteuser,tradingsymbol,qty,limit_price=0.0,transaction_type="SELL",order_type="LIMIT",tag="kite_options_sell",exchange="NFO"):
     
 
     kite_obj = kiteuser["kite_object"]
 
 
-    if limit_price == 0 : order_type = "MARKET"
+    if limit_price == 0.0 : order_type = "MARKET"
 
 
     # Place orders for all users
@@ -890,92 +893,65 @@ def process_orders(kiteuser,flg_place_orders=False):
     df_pos = get_positions(kiteuser)
     # iLog(f"df_pos={df_pos}")
     
-    
     pos = max(df_pos.quantity)
-    # Check if there are no open positions
-    if pos == -1:
-        # Error already printed in the get_positions() function
-        pass
 
-    elif pos == 0:
-        pass
-        # mtm = round(sum(df_pos.mtm),2)
-        # kiteuser["partial_profit_booked_flg"] = 0   # Reset the profit book flag to zero
-        # if flg_place_orders:
-        #     iLog( strMsgSuffix + f" No Positions found. New orders will be placed mtm={mtm}")
-        #     # Below is called only one time in the strategy1() before calling process_orders() for each user
-        #     # get_options()                 # Refresh call and put to be traded into the global variables
-        #     # place_option_orders(kiteuser)   # Place orders as per the strategy designated time in the parameter 
-        # else:
-        #     iLog(strMsgSuffix + f" No Positions found. New orders will NOT be placed as strategy1 time {stratgy1_entry_time} passed/not met. mtm={mtm}")
+    if pos<1: return
 
+
+    # Check if profit/loss target achieved
+    kite_margin = kiteuser["kite_object"].margins()["equity"]["utilised"]["debits"]
+    net_margin_utilised = sum(abs(df_pos.quantity/nifty_opt_per_lot_qty)*nifty_avg_margin_req_per_lot) 
+    profit_target = round(net_margin_utilised * (kiteuser['profit_target_perc']/100))
+    mtm = round(sum(df_pos.mtm),2)
+
+    # position/quantity will be applicable for each symbol
+    if int(time.time())%180 == 0 :  # Wait for 3 mins to print into log
+        strMsg = strMsgSuffix + f" Existing position {pos} available. Overall mtm={mtm} profit_target={profit_target} net_margin_utilised={net_margin_utilised} kite_margin={kite_margin}" 
+        iLog(strMsg,True)
+
+    # May be revised based on the overall profit strategy
+    # Book profit if any of the position has achieved the profit target
+    if kiteuser['profit_booking_type']=="PIVOT":
+        pass
     else:
-        # Check if orders are there
-        # if mtm is positive check if carry_till_expiry is true and 
-        # Check if profit/loss target achieved
-        kite_margin = kiteuser["kite_object"].margins()["equity"]["utilised"]["debits"]
-        net_margin_utilised = sum(abs(df_pos.quantity/nifty_opt_per_lot_qty)*nifty_avg_margin_req_per_lot) 
-        profit_target = round(net_margin_utilised * (kiteuser['profit_target_perc']/100))
-        mtm = round(sum(df_pos.mtm),2)
-
-        # position/quantity will be applicable for each symbol
-        if int(time.time())%180 == 0 :  # Wait for 3 mins to print into log
-            strMsg = strMsgSuffix + f" Existing position {pos} available. Overall mtm={mtm} profit_target={profit_target} net_margin_utilised={net_margin_utilised} kite_margin={kite_margin}" 
-            iLog(strMsg,True)
-
-        # May be revised based on the overall profit strategy
-        # Book profit if any of the position has achieved the profit target
-        if kiteuser['profit_booking_type']=="PIVOT":
-            pass
+        if kiteuser['auto_profit_booking'] == 1 :
+            book_profit_PERC(kiteuser,df_pos)
         else:
-            if kiteuser['auto_profit_booking'] == 1 :
-                book_profit_PERC(kiteuser,df_pos)
-            else:
-                iLog(strMsgSuffix+" Auto Profit booking disabled !")
-        
-        loss_limit_perc = kiteuser['loss_limit_perc']
-        current_mtm_perc = round((mtm / net_margin_utilised)*100,1)
-        
-        # iLog(strMsgSuffix + f" MTM {mtm} less than target profit {profit_target}. current_mtm_perc={current_mtm_perc}, loss_limit_perc={loss_limit_perc}",True)
+            iLog(strMsgSuffix+" Auto Profit booking disabled !")
+    
+    loss_limit_perc = kiteuser['loss_limit_perc']
+    current_mtm_perc = round((mtm / net_margin_utilised)*100,1)
+    
+    # iLog(strMsgSuffix + f" MTM {mtm} less than target profit {profit_target}. current_mtm_perc={current_mtm_perc}, loss_limit_perc={loss_limit_perc}",True)
 
 
-        # In case of existing positions Check if loss needs to be booked
-        if current_mtm_perc < 0 and kiteuser['auto_profit_booking'] == 1:
-            if abs(current_mtm_perc) > loss_limit_perc:
-                iLog(strMsgSuffix + f" Booking Loss for option positions. MTM {mtm} current_mtm_perc={current_mtm_perc} loss_limit_perc={loss_limit_perc}")
-                for opt in df_pos.itertuples():
-                    tradingsymbol = opt.tradingsymbol
-                    if (tradingsymbol[-2:] in ('CE','PE')) and (abs(opt.quantity)>0) and (opt.expiry == datetime.date.today()):
-                        qty = int(opt.quantity)
-                        opt_loss_perc = round((opt.mtm / ((abs(opt.quantity)/opt.base_lot)*nifty_avg_margin_req_per_lot))*100,1)
+    # In case of existing positions Check if loss needs to be booked
+    if current_mtm_perc < 0 and kiteuser['auto_profit_booking'] == 1:
+        
+        if abs(current_mtm_perc) > loss_limit_perc:
+            
+            iLog(strMsgSuffix + f" Booking Loss for option positions. MTM {mtm} current_mtm_perc={current_mtm_perc} loss_limit_perc={loss_limit_perc}")
+            for opt in df_pos.itertuples():
+                tradingsymbol = opt.tradingsymbol
+                if (tradingsymbol[-2:] in ('CE','PE')) and (abs(opt.quantity)>0) and (opt.expiry == datetime.date.today()):
+                    qty = int(opt.quantity)
+                    # nifty_avg_margin_req_per_lot to be replaced with nifty or sensex as applicable
+                    opt_loss_perc = round((opt.mtm / ((abs(opt.quantity)/opt.base_lot)*nifty_avg_margin_req_per_lot))*100,1)
+
+                    if abs(opt_loss_perc) > loss_limit_perc:
+                        iLog(strMsgSuffix + f" Squareoff Order to be placed for tradingsymbol={tradingsymbol} qty={qty} opt.ltp={opt.ltp} expiry={opt.expiry} carry_till_expiry_price={carry_till_expiry_price} opt.mtm={opt.mtm} opt.profit_target_amt={opt.profit_target_amt} opt_loss_perc={opt_loss_perc}")
+                        if qty > 0 :
+                            transaction_type = kite.TRANSACTION_TYPE_SELL
+                            # limit_price = round(opt.ltp - 5)
+                        else:
+                            transaction_type = kite.TRANSACTION_TYPE_BUY
+                            # limit_price = round(opt.ltp + 5)
+
+                        qty = abs(qty)
                         
-                        if abs(opt_loss_perc) > loss_limit_perc:
-                            iLog(strMsgSuffix + f" Squareoff Order to be placed for tradingsymbol={tradingsymbol} qty={qty} opt.ltp={opt.ltp} expiry={opt.expiry} carry_till_expiry_price={carry_till_expiry_price} opt.mtm={opt.mtm} opt.profit_target_amt={opt.profit_target_amt} opt_loss_perc={opt_loss_perc}")
-                            if qty > 0 :
-                                transaction_type = kite.TRANSACTION_TYPE_SELL
-                                # limit_price = round(opt.ltp - 5)
-                            else:
-                                transaction_type = kite.TRANSACTION_TYPE_BUY
-                                # limit_price = round(opt.ltp + 5)
+                        #Place Market Order
+                        place_order(kiteuser, tradingsymbol=tradingsymbol, qty=qty, transaction_type=transaction_type, exchange=opt.exchange)
 
-                            qty = abs(qty)
-                            
-                            place_order(kiteuser, tradingsymbol=tradingsymbol, qty=qty, transaction_type=transaction_type, exchange=opt.exchange)
-
-            # else:
-            #     iLog(strMsgSuffix + " Mean reversion orders disabled as it uses Pivot Points. Can be revisited in future if required.")
-                # # Apply Mean Reversion
-                # # Check if order is alredy there and pending
-                # iLog(strMsgSuffix + " Checking existing positions and applying Mean Reversion orders if not already present and mtm<100")
-                # # Check and Place mean reversion orders for the current positions
-                # for opt in df_pos.itertuples():
-                #     iLog(strMsgSuffix + f" opt.tradingsymbol={opt.tradingsymbol} opt.instrument_token={opt.instrument_token} opt.mtm={opt.mtm}")
-                #     if opt.mtm<100:
-                #         get_options(opt.instrument_token)
-                #         if flg_place_orders:
-                #             place_option_orders(kiteuser,True,True)
-                #         else:
-                #             iLog(strMsgSuffix + " Mean reversion orders will NOT be placed as flg_place_orders is false")
     
 
 def get_positions(kiteuser,exchange='BOTH'):
@@ -1011,7 +987,7 @@ def get_positions(kiteuser,exchange='BOTH'):
                 df_pos["base_lot"] = df_pos["exchange"].str.strip().map({"NFO": nifty_opt_per_lot_qty , "BFO": sensex_opt_per_lot_qty})
                 df_pos["profit_target_amt"] = ((abs(df_pos["sell_quantity"] / df_pos["base_lot"]) * nifty_avg_margin_req_per_lot) * (kiteuser["profit_target_perc"] / 100))
                 # df_pos["profit_target_amt"] = (abs(df_pos.sell_quantity/50)*nifty_avg_margin_req_per_lot) * (kiteuser["profit_target_perc"]/100)    # used sell_quantity insted of quantity to captue net profit target
-                return df_pos[['tradingsymbol','instrument_token','quantity','sell_quantity','mtm','profit_target_amt','ltp','expiry','exchange']]
+                return df_pos[['tradingsymbol','instrument_token','quantity','sell_quantity','mtm','profit_target_amt','ltp','expiry','exchange','average_price']]
 
 
             # for pos in dict_positions:
@@ -1052,7 +1028,7 @@ def strategy1():
 
 
 
-    elif str(dow) in nifty_trade_days :  # Wednesday / Thursday
+    if str(dow) in nifty_trade_days :  # Wednesday / Thursday
         # for kiteuser in kite_users: 
         #     place_NSE_option_orders_fixed(kiteuser)
         with concurrent.futures.ThreadPoolExecutor(max_workers=len(kite_users)) as executor:
@@ -1064,6 +1040,7 @@ def strategy1():
                 except Exception as e:
                     iLog(f"[{kiteuser['userid']}]| Exception '{e}' occured while processing place_NSE_option_orders_fixed(kiteuser) in parallel.", True)
 
+    
 
 # Check if we need to set SL for this strategy
 def strategy2(kiteuser):
@@ -1098,7 +1075,7 @@ def book_profit_PERC(kiteuser,df_pos):
             iLog(strMsgSuffix + f" exchange={opt.exchange} tradingsymbol={tradingsymbol} opt.quantity={opt.quantity} qty={qty} opt.ltp={opt.ltp} carry_till_expiry_price={carry_till_expiry_price} opt.mtm={opt.mtm} opt.profit_target_amt={opt.profit_target_amt}")
             # Need to provision for partial profit booking
             if (tradingsymbol[-2:] in ('CE','PE')) and (opt.quantity < 0) and (opt.mtm > opt.profit_target_amt)  and (opt.ltp > carry_till_expiry_price) :
-                iLog(strMsgSuffix + f" Placing Squareoff order for tradingsymbol={tradingsymbol}, qty={qty}",True)
+                iLog(strMsgSuffix + f" Placing Profit Booking Squareoff order for tradingsymbol={tradingsymbol}, qty={qty}",True)
                 # if place_order(kiteuser,tradingsymbol=tradingsymbol,qty=qty, transaction_type=kite.TRANSACTION_TYPE_BUY, order_type=kite.ORDER_TYPE_MARKET):
                 if place_order(kiteuser,tradingsymbol=tradingsymbol,qty=qty,limit_price=0.0,transaction_type=kite.TRANSACTION_TYPE_BUY,tag="PartialBooking",exchange=opt.exchange):
                     iLog(strMsgSuffix +"partial_profit_booked_flg set to 1 ")
@@ -1279,23 +1256,24 @@ def adjust_orders():
             iLog(strmsgSuffix + "No open sell option orders found!")
             continue
             
-        iLog(strmsgSuffix + f"Found open orders:\n {df_open}")    # {len(df_open)}
+        iLog(strmsgSuffix + f"Found open orders:\n {df_open.to_string(max_rows=20, max_cols=20)}")    # {len(df_open)}
         # Group by contract (tradingsymbol)
         for tradingsymbol, df_contract in df_open.groupby('tradingsymbol'):
             lowest_price = df_contract['price'].min()
+            exchange = df_contract['exchange'].iloc[0] # Get exchange from the first row
 
             try:
-                ltp = kite.ltp([f"NFO:{tradingsymbol}"])[f"NFO:{tradingsymbol}"]['last_price']
+                ltp = kite.ltp([f"{exchange}:{tradingsymbol}"])[f"{exchange}:{tradingsymbol}"]['last_price']
             except Exception as e:
                 iLog(strmsgSuffix + f"Failed to fetch LTP for {tradingsymbol}. {e}")
                 continue
 
-            if ltp > 5 * lowest_price:
-                iLog(strmsgSuffix + f"{tradingsymbol}: LTP {ltp} > 5x lowest order {lowest_price}. Adjusting orders...")
+            if (ltp*5) > lowest_price:
+                iLog(strmsgSuffix + f"{tradingsymbol}: Lowest order price {lowest_price} is 5x greater than LTP {ltp} ,  Adjusting orders...")
 
-                # Assign new prices: 4x, 7x, 10x ... lowest_price
+                # Assign new prices: 3x, 5x, 7x ... lowest_price
                 for idx, row in df_contract.iterrows():
-                    multiplier = 4 + (3 * idx)   # 3, 5, 7, ...
+                    multiplier = 3 + (2 * idx)   # 3, 5, 7, 9...
                     new_price = round(lowest_price * multiplier, 1)
                     iLog(strmsgSuffix + f"idx={idx}, multiplier={multiplier}, new_price={new_price} qty={row['quantity']}")
                     
@@ -1333,6 +1311,37 @@ def shutdown_oracle_vm():
         iLog(f"Error occurred while trying to shutdown the instance:{str(e)}",True,True)      
 
 
+def get_nifty_gap():
+
+    # To find nifty open range to decide market bias (Long,Short,Neutral)
+    nifty_olhc = kite.ohlc("NSE:NIFTY 50")
+
+    return round(nifty_olhc["NSE:NIFTY 50"]["last_price"] - nifty_olhc["NSE:NIFTY 50"]["ohlc"]["close"])
+
+
+
+def buy_sell_futures(kiteuser):
+    '''
+    Buy/Sell futures for the next expiry.
+    '''
+    strMsgSuffix = f"[{kiteuser['userid']}]| buy_sell_futures():"
+    iLog(strMsgSuffix)
+
+    df_pos = get_positions(kiteuser)
+    
+    df_pos =  df_pos[df_pos.tradingsymbol.str.endswith(('FUT'),na=False)]
+
+    if df_pos.empty:
+        iLog(strMsgSuffix + f" No Futures positions found. Placing new order for {df_nifty_futs.iloc[1]['tradingsymbol']} if gap is greater than 100 points")
+        
+        if get_nifty_gap() < 100:
+            place_order(kite_users[0], tradingsymbol=df_nifty_futs.iloc[1]['tradingsymbol'], qty=75, transaction_type=kite.TRANSACTION_TYPE_BUY)
+
+    else:    
+        # Check for multiple futures positions,
+        # Squareoff if 150 pts gain
+        # 
+        pass
 
 ######## Strategy 1: Sell both CE and PE @<=15
 # No SL, only Mean reversion(averaging) to be applied for leg with -ve MTM
@@ -1497,6 +1506,9 @@ sensex_expiry_dow = int(cfg.get("info", "sensex_expiry_dow")) # 4  # Usually Thu
 nifty_trade_days = cfg.get("info", "nifty_trade_days").split(",")
 sensex_trade_days = cfg.get("info", "sensex_trade_days").split(",")
 
+# nifty_non_expiry_trade_days = cfg.get("info", "nifty_non_expiry_trade_days").split(",")
+
+
 
 
 # Ravigupta code
@@ -1637,8 +1649,17 @@ while True:
         iLog(f"Exception occurred {ex}. Will wait for 10 seconds before retry.",True)
         time.sleep(10)
 
+df_nifty_futs = df[(df.name == 'NIFTY') &  (df.instrument_type == 'FUT') & (df.segment == 'NFO-FUT')].sort_values('expiry')
+
+# df_nifty_futs.iloc[0] # Current month expiry
+# df_nifty_futs.iloc[1] # Near month expiry
+
+iLog (f"Near month Nifty Future Expiry: {df_nifty_futs.iloc[1]['expiry']} and Tradingsymbol: {df_nifty_futs.iloc[1]['tradingsymbol']}",True)
+
+
 df = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry==curr_expiry_date) ]
 df_BFO = df_BFO[ (df_BFO.segment=='BFO-OPT')  & (df_BFO.name=='SENSEX') & (df_BFO.expiry==curr_expiry_date_BFO) ]  
+
 
 
 # concatenate the two dataframes
@@ -1650,8 +1671,6 @@ dict_token_expiry = df.set_index('instrument_token').to_dict()['expiry']
 # Get NIfty and BankNifty instrument data
 instruments = ["NSE:NIFTY 50","NSE:NIFTY BANK","BSE:SENSEX"]  # Add more indices if needed
 
-# To find nifty open range to decide market bias (Long,Short,Neutral)
-nifty_olhc = kite.ohlc("NSE:NIFTY 50")
 
 # List of nifty options
 lst_nifty_opt = []
@@ -1710,9 +1729,13 @@ for name, value in list(global_vars.items()):
 # place_NSE_option_orders_fixed(kite_users[0])
 # # book_profit_PERC(kite_users[0],perc=10)
 # adjust_orders()
-# print("Test Complete")
-# sys.exit(0)
+print("Test Complete")
+sys.exit(0)
 ################# Test Area End #########################
+
+
+
+
 
 # Check current time
 cur_HHMM = int(datetime.datetime.now().strftime("%H%M"))
@@ -1800,7 +1823,7 @@ while cur_HHMM > 913 and cur_HHMM < 1531:
         nxt_1hr = time.time() + (60 * 60)
         iLog("In 1 hr block")
 
-        if (curr_expiry_date == datetime.date.today() or curr_expiry_date_BFO == datetime.date.today()) and cur_HHMM < 1330:  # Do not adjust orders after 1:30 PM
+        if (curr_expiry_date == datetime.date.today() or curr_expiry_date_BFO == datetime.date.today()) and (cur_HHMM > stratgy1_entry_time and  cur_HHMM < 1330):  # Do not adjust orders after 1:30 PM
             adjust_orders()
 
 
