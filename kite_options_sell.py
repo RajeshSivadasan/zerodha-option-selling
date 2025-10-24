@@ -12,11 +12,14 @@
 # 1.5.0 Adjust orders on expiry procedure added
 # 1.5.1 fixed book_profit_eod to pickup -ve quantities to squareoff first. excluded kite_users in the variable print loop as it prints passwords
 # 1.5.2 fixed issue with expiry date which falls on holidays; Shutdown VM on exchange holidays
-# 1.5.3 Futures trading implemented
+# 1.5.3 Futures trading implementation in progress
+# 1.5.3.1 Adjust orders multiplier factor based on risk profile H/M/L; user specific initial lot size implemented
+# 1.5.3.2 Immediate market opening orders implementation
+
 # Gap up to be addressed by mean reversion logic
 
 
-version = "1.5.3"
+version = "1.5.3.2"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -622,9 +625,11 @@ def place_NSE_option_orders_fixed(kiteuser):
     iLog(strMsgPrefix)
     
     base_qty = int(kiteuser['nifty_opt_base_lot']) * nifty_opt_per_lot_qty
+    initial_qty = int(kiteuser['nifty_opt_initial_lot']) * nifty_opt_per_lot_qty
+
     risk_profile = kiteuser['risk_profile']
     
-    iLog(strMsgPrefix + f"risk_profile={risk_profile}, base_qty(nifty_opt_base_lot*nifty_opt_per_lot_qty)={base_qty}")
+    iLog(strMsgPrefix + f"risk_profile={risk_profile}, base_qty={base_qty}, initial_qty={initial_qty}") 
 
     nifty_ce_max_price_limit, nifty_pe_max_price_limit, nifty_ltp1_lst, nifty_ltp2_lst, nifty_ltp3_lst, nifty_ltp4_lst, nifty_ltp5_lst = get_nifty_ltp_values(risk_profile)   
 
@@ -659,7 +664,7 @@ def place_NSE_option_orders_fixed(kiteuser):
                 place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp4_lst[1]), float(nifty_ltp4_lst[0]))   # 90
                 place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp5_lst[1]), float(nifty_ltp5_lst[0]))   # 90
         else:
-                place_order(kiteuser, dict_nifty_ce["tradingsymbol"], nifty_opt_per_lot_qty * int(nifty_ce_max_price_limit[1]), 0.0)  # round(dict_nifty_ce["last_price"] - 5.0,1)
+                place_order(kiteuser, dict_nifty_ce["tradingsymbol"], initial_qty, 0.0)  # nifty_opt_per_lot_qty * int(nifty_ce_max_price_limit[1])  # round(dict_nifty_ce["last_price"] - 5.0,1)
                 place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp1_lst[1]), float(nifty_ltp1_lst[0]))   # 30
                 place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp2_lst[1]), float(nifty_ltp2_lst[0]))   # 60
                 place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
@@ -681,7 +686,7 @@ def place_NSE_option_orders_fixed(kiteuser):
                 place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp4_lst[1]), float(nifty_ltp4_lst[0]))   # 120
                 place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp5_lst[1]), float(nifty_ltp5_lst[0]))   # 150
         else:
-                place_order(kiteuser, dict_nifty_pe["tradingsymbol"], nifty_opt_per_lot_qty * int(nifty_pe_max_price_limit[1]), 0.0)  # round(dict_nifty_pe["last_price"] - 5.0,1)
+                place_order(kiteuser, dict_nifty_pe["tradingsymbol"], initial_qty, 0.0)  # round(dict_nifty_pe["last_price"] - 5.0,1)
                 place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp1_lst[1]), float(nifty_ltp1_lst[0]))   # 30
                 place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp2_lst[1]), float(nifty_ltp2_lst[0]))   # 60
                 place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
@@ -689,10 +694,10 @@ def place_NSE_option_orders_fixed(kiteuser):
     else:    
 
         # CE Market Order
-        place_order(kiteuser, dict_nifty_ce["tradingsymbol"], nifty_opt_per_lot_qty * int(nifty_ce_max_price_limit[1]), 0.0)  # round(dict_nifty_ce["last_price"] - 5.0,1)
+        place_order(kiteuser, dict_nifty_ce["tradingsymbol"], initial_qty, 0.0)  # round(dict_nifty_ce["last_price"] - 5.0,1)
 
         # PE Market Order
-        place_order(kiteuser, dict_nifty_pe["tradingsymbol"], nifty_opt_per_lot_qty * int(nifty_pe_max_price_limit[1]), 0.0)  # round(dict_nifty_pe["last_price"] - 5.0,1)
+        place_order(kiteuser, dict_nifty_pe["tradingsymbol"], initial_qty, 0.0)  # round(dict_nifty_pe["last_price"] - 5.0,1)
 
         # CE Order 2,3,4
         place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp1_lst[1]), float(nifty_ltp1_lst[0]))   # 30
@@ -745,10 +750,11 @@ def place_BSE_option_orders_fixed(kiteuser):
 
     iLog(f"[{kiteuser['userid']}]| place_BSE_option_orders_fixed():")
     base_qty = int(kiteuser['sensex_opt_base_lot']) * sensex_opt_per_lot_qty
+    initial_qty = int(kiteuser['sensex_opt_initial_lot']) * sensex_opt_per_lot_qty
 
     risk_profile = kiteuser['risk_profile']
     
-    iLog(f"[{kiteuser['userid']}]| place_BSE_option_orders_fixed(): risk_profile={risk_profile}, sensex_opt_base_lot={kiteuser['sensex_opt_base_lot']}")
+    iLog(f"[{kiteuser['userid']}]| place_BSE_option_orders_fixed(): risk_profile={risk_profile}, sensex_opt_base_lot={kiteuser['sensex_opt_base_lot']}, base_qty={base_qty}, initial_qty={initial_qty}")
 
     sensex_ce_max_price_limit, sensex_pe_max_price_limit, sensex_ltp1_lst, sensex_ltp2_lst, sensex_ltp3_lst, sensex_ltp4_lst, sensex_ltp5_lst = get_sensex_ltp_values(risk_profile) 
 
@@ -788,7 +794,7 @@ def place_BSE_option_orders_fixed(kiteuser):
                 place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp5_lst[1]), float(sensex_ltp5_lst[0]), exchange='BFO')   # 250.0,1
         else:
                 # if curr_expiry_date_BFO != datetime.date.today(): place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty, float(sensex_ltp1_lst[0]), exchange='BFO')   # 50.0,1
-                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], sensex_opt_per_lot_qty * int(sensex_ce_max_price_limit[1]), 0.0,exchange='BFO')
+                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], initial_qty, 0.0,exchange='BFO')
                 place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp1_lst[1]), float(sensex_ltp1_lst[0]), exchange='BFO')
                 place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')   # 100.0,1
                 place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')   # 150.0,1
@@ -810,7 +816,7 @@ def place_BSE_option_orders_fixed(kiteuser):
                 place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp5_lst[1]), float(sensex_ltp5_lst[0]),exchange='BFO')    # 250.0,1
         else:
                 # if curr_expiry_date_BFO != datetime.date.today(): place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty, float(sensex_ltp1_lst[0]), exchange='BFO')   # 50.0,1
-                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], sensex_opt_per_lot_qty * int(sensex_pe_max_price_limit[1]), 0.0,exchange='BFO')
+                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], initial_qty, 0.0,exchange='BFO')
                 place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp1_lst[1]), float(sensex_ltp1_lst[0]), exchange='BFO')   # 50.0,1
                 place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')   # 100.0,1
                 place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')   # 150.0,1
@@ -818,10 +824,10 @@ def place_BSE_option_orders_fixed(kiteuser):
     else:    
 
         # CE Market Order
-        place_order(kiteuser, dict_sensex_ce["tradingsymbol"], sensex_opt_per_lot_qty * int(sensex_ce_max_price_limit[1]), 0.0,exchange='BFO')
+        place_order(kiteuser, dict_sensex_ce["tradingsymbol"], initial_qty, 0.0,exchange='BFO')
 
         # PE Market Order
-        place_order(kiteuser, dict_sensex_pe["tradingsymbol"], sensex_opt_per_lot_qty * int(sensex_pe_max_price_limit[1]), 0.0,exchange='BFO')
+        place_order(kiteuser, dict_sensex_pe["tradingsymbol"], initial_qty, 0.0,exchange='BFO')
 
         # CE Order 2,3,4
         place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp1_lst[1]), float(sensex_ltp1_lst[0]), exchange='BFO')   # 50.0,1
@@ -1257,6 +1263,14 @@ def adjust_orders():
             continue
             
         iLog(strmsgSuffix + f"Found open orders:\n {df_open.to_string(max_rows=20, max_cols=20)}")    # {len(df_open)}
+
+        if  kiteuser["risk_profile"] == "H":
+            multiplier_factor = adjust_orders_multiplier_factor_risk_H      # For risk_profile = H -> 1, M ->2, L ->3
+        elif kiteuser["risk_profile"] == "M":
+            multiplier_factor = adjust_orders_multiplier_factor_risk_M       # For risk_profile = H -> 1, M ->2, L ->3
+        else:
+            multiplier_factor = adjust_orders_multiplier_factor_risk_L       # For risk_profile = H -> 1, M ->2, L ->3
+
         # Group by contract (tradingsymbol)
         for tradingsymbol, df_contract in df_open.groupby('tradingsymbol'):
             lowest_price = df_contract['price'].min()
@@ -1272,10 +1286,11 @@ def adjust_orders():
                 iLog(strmsgSuffix + f"{tradingsymbol}: Lowest order price {lowest_price} is 5x greater than LTP {ltp} ,  Adjusting orders...")
 
                 # Assign new prices: 3x, 5x, 7x ... lowest_price
+                
                 for idx, row in df_contract.iterrows():
-                    multiplier = 3 + (2 * idx)   # 3, 5, 7, 9...
+                    multiplier = 3 + (multiplier_factor * idx)   # For multiplier_factor = 2 -> 3, 5, 7, 9...
                     new_price = round(lowest_price * multiplier, 1)
-                    iLog(strmsgSuffix + f"idx={idx}, multiplier={multiplier}, new_price={new_price} qty={row['quantity']}")
+                    iLog(strmsgSuffix + f"idx={idx}, multiplier_factor={multiplier_factor}, multiplier={multiplier}, new_price={new_price} qty={row['quantity']}")
                     
                     try:
                         kite_obj.modify_order(variety=kite_obj.VARIETY_REGULAR,order_id=row['order_id'], price=new_price, quantity=abs(row['quantity']))
@@ -1311,37 +1326,65 @@ def shutdown_oracle_vm():
         iLog(f"Error occurred while trying to shutdown the instance:{str(e)}",True,True)      
 
 
-def get_nifty_gap():
-
+def get_nifty_price_change():
+    # Check this in premarket hours
     # To find nifty open range to decide market bias (Long,Short,Neutral)
+    # Returns the price change and percentage change from previous close
+
     nifty_olhc = kite.ohlc("NSE:NIFTY 50")
+    last_price = round(nifty_olhc["NSE:NIFTY 50"]["last_price"])
+    close = round(nifty_olhc["NSE:NIFTY 50"]["ohlc"]["close"])
 
-    return round(nifty_olhc["NSE:NIFTY 50"]["last_price"] - nifty_olhc["NSE:NIFTY 50"]["ohlc"]["close"])
+    return last_price - close, ((last_price - close)/close)*100
 
 
 
-def buy_sell_futures(kiteuser):
+def buy_sell_futures():
     '''
-    Buy/Sell futures for the next expiry.
+    Buy/Sell futures for the next expiry (Near, Mid, Far month).
+
+    
+    Buy far month when below conditions are met:
+    1. Nifty has fallen more than 0.75% from previous close (Parameterise) - Generic condition for all users
+    2. There are no existing futures positions - User specific
+    3. For existing future positions, difference between the Avg Buy Price and LTP is more than 500 points (Parameterise) - User specific
+    
+    Sell on expiry day or one day before or LTP is 500 points greater than Avg Buy Price (Parameterise)  
+        
     '''
-    strMsgSuffix = f"[{kiteuser['userid']}]| buy_sell_futures():"
+    strMsgSuffix = "buy_sell_futures():"
     iLog(strMsgSuffix)
 
-    df_pos = get_positions(kiteuser)
-    
-    df_pos =  df_pos[df_pos.tradingsymbol.str.endswith(('FUT'),na=False)]
+    nifty_change, nifty_change_perc = get_nifty_price_change()
+    iLog(strMsgSuffix + f" Nifty change {nifty_change} points , {nifty_change_perc}% ")
 
-    if df_pos.empty:
-        iLog(strMsgSuffix + f" No Futures positions found. Placing new order for {df_nifty_futs.iloc[1]['tradingsymbol']} if gap is greater than 100 points")
-        
-        if get_nifty_gap() < 100:
-            place_order(kite_users[0], tradingsymbol=df_nifty_futs.iloc[1]['tradingsymbol'], qty=75, transaction_type=kite.TRANSACTION_TYPE_BUY)
+    if nifty_change_perc < nifty_fut_buy_chng_perc: # -0.70:
 
-    else:    
-        # Check for multiple futures positions,
-        # Squareoff if 150 pts gain
-        # 
-        pass
+        for kiteuser in kite_users:
+            strMsgSuffix = f"[{kiteuser['userid']}]| buy_sell_futures():"
+
+            if kiteuser['trade_futures'] == 0:
+                iLog(strMsgSuffix + f" Futures trading is disabled for the current user. Skipping...")
+                continue
+
+
+            df_pos = get_positions(kiteuser)
+            
+            df_pos =  df_pos[df_pos.tradingsymbol.str.endswith(('FUT'),na=False)]
+
+            if df_pos.empty:
+                iLog(strMsgSuffix + f" No Futures positions found. Placing new order for {df_nifty_futs.iloc[1]['tradingsymbol']} if gap is greater than 100 points")
+                
+                place_order(kite_users[0], tradingsymbol=df_nifty_futs.iloc[1]['tradingsymbol'], qty=75, transaction_type=kite.TRANSACTION_TYPE_BUY)
+
+            else:    
+                # Check for multiple futures positions near mid month and far month
+                # Squareoff if 150 pts gain
+                # 
+                pass
+
+
+
 
 ######## Strategy 1: Sell both CE and PE @<=15
 # No SL, only Mean reversion(averaging) to be applied for leg with -ve MTM
@@ -1506,6 +1549,15 @@ sensex_expiry_dow = int(cfg.get("info", "sensex_expiry_dow")) # 4  # Usually Thu
 nifty_trade_days = cfg.get("info", "nifty_trade_days").split(",")
 sensex_trade_days = cfg.get("info", "sensex_trade_days").split(",")
 
+
+adjust_orders_multiplier_factor_risk_H = int(cfg.get("info", "adjust_orders_multiplier_factor_risk_H"))
+adjust_orders_multiplier_factor_risk_M = int(cfg.get("info", "adjust_orders_multiplier_factor_risk_M"))
+adjust_orders_multiplier_factor_risk_L = int(cfg.get("info", "adjust_orders_multiplier_factor_risk_L"))
+
+
+nifty_fut_buy_chng_perc = float(cfg.get("info", "nifty_fut_buy_chng_perc"))  # -0.70
+nifty_fut_sqoff_pts = int(cfg.get("info", "nifty_fut_sqoff_pts"))  # 600
+
 # nifty_non_expiry_trade_days = cfg.get("info", "nifty_non_expiry_trade_days").split(",")
 
 
@@ -1561,7 +1613,14 @@ for section in cfg.sections():
         user['sensex_opt_base_lot'] = int(cfg.get(section, "sensex_opt_base_lot"))
         user['risk_profile'] = cfg.get(section, "risk_profile")   # H | M | L
         user['auto_adjust_orders'] = int(cfg.get(section, "auto_adjust_orders"))
-
+        user['nifty_opt_initial_lot'] = int(cfg.get(section, "nifty_opt_initial_lot"))
+        user['sensex_opt_initial_lot'] = int(cfg.get(section, "sensex_opt_initial_lot"))
+        user['mkt_opn_orders'] = int(cfg.get(section, "mkt_opn_orders"))    # 0/1
+        user['mkt_opn_qty_nifty_ce'] = int(cfg.get(section, "mkt_opn_qty_nifty_ce"))
+        user['mkt_opn_qty_nifty_pe'] = int(cfg.get(section, "mkt_opn_qty_nifty_pe"))
+        user['mkt_opn_qty_nifty_ce2'] = int(cfg.get(section, "mkt_opn_qty_nifty_ce2"))
+        user['mkt_opn_qty_nifty_pe2'] = int(cfg.get(section, "mkt_opn_qty_nifty_pe2"))
+        user['trade_futures'] = int(cfg.get(section, "trade_futures"))   # 0/1
 
 
         if  cfg.get(section, "root") == 'Y':
@@ -1729,10 +1788,14 @@ for name, value in list(global_vars.items()):
 # place_NSE_option_orders_fixed(kite_users[0])
 # # book_profit_PERC(kite_users[0],perc=10)
 # adjust_orders()
-print("Test Complete")
-sys.exit(0)
+# print("Test Complete")
+# sys.exit(0)
 ################# Test Area End #########################
 
+
+########################################################
+# Code block to place orders at immediate market opening
+########################################################
 
 
 
