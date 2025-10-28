@@ -3,7 +3,7 @@
 # Reentry\restructure  orders after squareoff or when premium goes down
 # Need to check and update or cancel existing order before placcing squareoff order
 # 
-# If dow is 5,1,2 and MTM is below -1% then no order to be placed that day and wait for next day
+# If dow (day of weel) is 5,1,2 and MTM is below -1% then no order to be placed that day and wait for next day
 # carry_till_expiry_price ? Do we really need this setting? What is the tradeoff?
 # Autoupdate latest version from github using wget and rawurl of this script from github 
 
@@ -20,7 +20,7 @@
 # Gap up to be addressed by mean reversion logic
 
 
-version = "1.5.4"
+version = "1.5.4.1"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -665,8 +665,7 @@ def place_NSE_option_orders_fixed(kiteuser):
                 place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp4_lst[1]), float(nifty_ltp4_lst[0]))   # 90
                 place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp5_lst[1]), float(nifty_ltp5_lst[0]))   # 90
         else:
-                if risk_profile != 'L':
-                    place_order(kiteuser, dict_nifty_ce["tradingsymbol"], initial_qty, 0.0)  # nifty_opt_per_lot_qty * int(nifty_ce_max_price_limit[1])  # round(dict_nifty_ce["last_price"] - 5.0,1)
+                place_order(kiteuser, dict_nifty_ce["tradingsymbol"], initial_qty, 0.0)  # nifty_opt_per_lot_qty * int(nifty_ce_max_price_limit[1])  # round(dict_nifty_ce["last_price"] - 5.0,1)
                 place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp1_lst[1]), float(nifty_ltp1_lst[0]))   # 30
                 place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp2_lst[1]), float(nifty_ltp2_lst[0]))   # 60
                 place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
@@ -697,8 +696,7 @@ def place_NSE_option_orders_fixed(kiteuser):
     else:    
 
         # CE Market Order
-        if risk_profile != 'L':
-            place_order(kiteuser, dict_nifty_ce["tradingsymbol"], initial_qty, 0.0)  # round(dict_nifty_ce["last_price"] - 5.0,1)
+        place_order(kiteuser, dict_nifty_ce["tradingsymbol"], initial_qty, 0.0)  # round(dict_nifty_ce["last_price"] - 5.0,1)
 
         # PE Market Order
         if risk_profile != 'L':
@@ -1447,11 +1445,9 @@ log_to_file = int(cfg.get("tokens", "log_to_file"))
 LOG_FILE = r"./log/tradelog_" + datetime.datetime.now().strftime("%Y%m%d") +".log"
 if log_to_file: sys.stdout = sys.stderr = open(LOG_FILE, "a") # use flush=True parameter in print statement if values are not seen in log file
 
-
 strChatID = cfg.get("tokens", "chat_id")
 strBotToken = cfg.get("tokens", "bot_token")    #Bot include "bot" prefix in the token
 channel_id = cfg.get("tokens", "channel_id").strip()  
-
 
 # Kept the below line here as telegram bot token is read from the .ini file in the above line 
 iLog(f"====== Starting Algo ({version}) ====== @ {datetime.datetime.now()}",True,True)
@@ -1462,7 +1458,6 @@ if datetime.date.today().strftime("%Y-%m-%d") in exchange_holiday_dates:
     iLog(f"Today {datetime.date.today().strftime('%Y-%m-%d')} is exchange holiday. Initiating VM shutdown and exiting the program.",True,True)
     shutdown_oracle_vm()
     sys.exit(0)
-
 
 # Nifty LTP and Lot Values for risk_profile High
 nifty_ce_max_price_limit_risk_H = cfg.get("info", "nifty_ce_max_price_limit_risk_H").split(",") # 15
@@ -1483,7 +1478,6 @@ nifty_risk_M_ltp3_lst = cfg.get("info", "nifty_risk_M_ltp3").split(",") # 90.0 ,
 nifty_risk_M_ltp4_lst = cfg.get("info", "nifty_risk_M_ltp4").split(",")  # 120.0 , 2
 nifty_risk_M_ltp5_lst = cfg.get("info", "nifty_risk_M_ltp5").split(",")  # 150.0 , 2
 
-
 # Nifty LTP and Lot Values for risk_profile Low
 nifty_ce_max_price_limit_risk_L = cfg.get("info", "nifty_ce_max_price_limit_risk_L").split(",") # 15
 nifty_pe_max_price_limit_risk_L = cfg.get("info", "nifty_pe_max_price_limit_risk_L").split(",") # 15
@@ -1492,8 +1486,6 @@ nifty_risk_L_ltp2_lst = cfg.get("info", "nifty_risk_L_ltp2").split(",") # 60.0 ,
 nifty_risk_L_ltp3_lst = cfg.get("info", "nifty_risk_L_ltp3").split(",") # 90.0 , 2
 nifty_risk_L_ltp4_lst = cfg.get("info", "nifty_risk_L_ltp4").split(",")  # 120.0 , 2
 nifty_risk_L_ltp5_lst = cfg.get("info", "nifty_risk_L_ltp5").split(",")  # 150.0 , 2
-
-
 
 # sensex LTP and Lot Values for risk_profile High
 sensex_ce_max_price_limit_risk_H = cfg.get("info", "sensex_ce_max_price_limit_risk_H").split(",") # 15
@@ -1505,7 +1497,6 @@ sensex_risk_H_ltp3_lst = cfg.get("info", "sensex_risk_H_ltp3").split(",") # 90.0
 sensex_risk_H_ltp4_lst = cfg.get("info", "sensex_risk_H_ltp4").split(",") # 120.0 , 2
 sensex_risk_H_ltp5_lst = cfg.get("info", "sensex_risk_H_ltp5").split(",") # 150.0 , 2
 
-
 # sensex LTP and Lot Values for risk_profile Medium
 sensex_ce_max_price_limit_risk_M = cfg.get("info", "sensex_ce_max_price_limit_risk_M").split(",") # 15
 sensex_pe_max_price_limit_risk_M = cfg.get("info", "sensex_pe_max_price_limit_risk_M").split(",") # 15
@@ -1514,7 +1505,6 @@ sensex_risk_M_ltp2_lst = cfg.get("info", "sensex_risk_M_ltp2").split(",") # 60.0
 sensex_risk_M_ltp3_lst = cfg.get("info", "sensex_risk_M_ltp3").split(",") # 90.0 , 2
 sensex_risk_M_ltp4_lst = cfg.get("info", "sensex_risk_M_ltp4").split(",") # 120.0 , 2
 sensex_risk_M_ltp5_lst = cfg.get("info", "sensex_risk_M_ltp5").split(",") # 150.0 , 2
-
 
 # sensex LTP and Lot Values for risk_profile Low   
 sensex_ce_max_price_limit_risk_L = cfg.get("info", "sensex_ce_max_price_limit_risk_L").split(",") # 15
@@ -1526,14 +1516,11 @@ sensex_risk_L_ltp3_lst = cfg.get("info", "sensex_risk_L_ltp3").split(",") # 90.0
 sensex_risk_L_ltp4_lst = cfg.get("info", "sensex_risk_L_ltp4").split(",") # 120.0 , 2
 sensex_risk_L_ltp5_lst = cfg.get("info", "sensex_risk_L_ltp5").split(",") # 150.0 , 2
 
-
-
 short_strangle_time = int(cfg.get("info", "short_strangle_time"))   # 925
 short_strangle_flag = False
 
 # Time interval in seconds. Order processing happens after every interval seconds
 interval_seconds = int(cfg.get("info", "interval_seconds"))   # 30
-
 
 # List of days in number for which next week expiry needs to be selected, else use current week expiry
 next_week_expiry_days = list(map(int,cfg.get("info", "next_week_expiry_days").split(",")))
@@ -1542,9 +1529,7 @@ next_week_expiry_days = list(map(int,cfg.get("info", "next_week_expiry_days").sp
 nifty_opt_per_lot_qty = int(cfg.get("info", "nifty_opt_per_lot_qty"))   # 75
 sensex_opt_per_lot_qty = int(cfg.get("info", "sensex_opt_per_lot_qty"))
 
-
 nifty_avg_margin_req_per_lot = int(cfg.get("info", "nifty_avg_margin_req_per_lot"))
-
 
 # carry_till_expiry_price Might need a dict for all days of week settings
 carry_till_expiry_price = float(cfg.get("info", "carry_till_expiry_price"))  # 20
@@ -1562,30 +1547,26 @@ kill_switch = int(cfg.get("realtime", "kill_switch"))  # If 1 exit the program
 # profit_booking_qty_perc = int(cfg.get("info", "profit_booking_qty_perc"))  
 eod_process_time = int(cfg.get("info", "eod_process_time")) # Time at which the eod process needs to run. Usually final profit/loss booking(in case of expiry)
 
-
 delete_old_log_files_dow = int(cfg.get("info", "delete_old_log_files_dow")) # Day of week on which old log files need to be deleted. 0=Monday, 1=Tuesday, 2=Wednesday, 3=Thursday, 4=Friday, 5=Saturday, 6=Sunday
 delete_old_log_files_days = int(cfg.get("info", "delete_old_log_files_days")) # Number of days after which the log files need to be deleted. Default is 30 days
 
-
 book_profit_eod_processed = 0
-
 
 nifty_expiry_dow = int(cfg.get("info", "nifty_expiry_dow")) # 4  # Usually Friday
 sensex_expiry_dow = int(cfg.get("info", "sensex_expiry_dow")) # 4  # Usually Thursday
 
-
 nifty_trade_days = cfg.get("info", "nifty_trade_days").split(",")
 sensex_trade_days = cfg.get("info", "sensex_trade_days").split(",")
-
 
 adjust_orders_multiplier_factor_risk_H = int(cfg.get("info", "adjust_orders_multiplier_factor_risk_H"))
 adjust_orders_multiplier_factor_risk_M = int(cfg.get("info", "adjust_orders_multiplier_factor_risk_M"))
 adjust_orders_multiplier_factor_risk_L = int(cfg.get("info", "adjust_orders_multiplier_factor_risk_L"))
 
-
 nifty_fut_buy_chng_perc = float(cfg.get("info", "nifty_fut_buy_chng_perc"))  # -0.70
 nifty_fut_buy_pts = int(cfg.get("info", "nifty_fut_buy_pts"))  # -500
 nifty_fut_sqoff_pts = int(cfg.get("info", "nifty_fut_sqoff_pts"))  # 600
+
+mkt_opn_orders_enabled = int(cfg.get("info", "mkt_opn_orders_enabled"))  # 0/1
 
 # nifty_non_expiry_trade_days = cfg.get("info", "nifty_non_expiry_trade_days").split(",")
 
@@ -1825,6 +1806,11 @@ for name, value in list(global_vars.items()):
 ########################################################
 # Code block to place orders at immediate market opening
 ########################################################
+mkt_opn_orders_enabled = 0
+
+
+
+
 
 
 
