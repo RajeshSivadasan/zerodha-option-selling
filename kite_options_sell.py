@@ -1,7 +1,7 @@
 # Todo:
-# Check API subscription expiry date of RajPaid app at https://developers.kite.trade/apps and ensure its extended before expiry 10-Jan-2026
-# Reentry\restructure  orders after squareoff or when premium goes down
-# Need to check and update or cancel existing order before placcing squareoff order
+#TODO Check API subscription expiry date of RajPaid app at https://developers.kite.trade/apps and ensure its extended before expiry 10-Jan-2026
+#TODO Reentry\restructure  orders after squareoff or when premium goes down
+# Need to check and update or cancel existing order before placing squareoff order
 # 
 # If dow (day of weel) is 5,1,2 and MTM is below -1% then no order to be placed that day and wait for next day
 # carry_till_expiry_price ? Do we really need this setting? What is the tradeoff?
@@ -17,8 +17,7 @@
 # 1.5.3.2 Immediate market opening orders implementation in progress <<<<<<<<>>>>>>>>>
 # 1.5.4 Restricted Level 1 market orders only for risk profile H and M 
 
-# Gap up to be addressed by mean reversion logic
-
+#TODO Gap up to be addressed by mean reversion logic
 
 version = "1.5.4.2"
 # Kite bypass api video (from TradeViaPython)
@@ -26,9 +25,13 @@ version = "1.5.4.2"
 
 
 # Script to be scheduled at 9:14 AM IST
-# Can run premarket advance and decline check to find the market sentiment
+#TODO Can run premarket advance and decline check to find the market sentiment
 
 # pip install kiteconnect pyotp requests pandas
+
+# Logging format to be used:
+# DateTime|[UserID]|FunctionName(): Message
+# 2025-11-04 16:59:05.340509|[JA1940]| process_orders():
 
 
 
@@ -1143,7 +1146,9 @@ def get_realtime_config():
     '''
     global option_sell_type, stratgy1_entry_time, stratgy2_entry_time, kill_switch
 
-    iLog("get_realtime_config():") 
+    strmsgSuffix = "[ROOT]| get_realtime_config():"
+
+    iLog(strmsgSuffix) 
     cfg.read(INI_FILE)
 
     option_sell_type = cfg.get("realtime", "option_sell_type")
@@ -1151,7 +1156,7 @@ def get_realtime_config():
     stratgy2_entry_time = int(cfg.get("realtime", "stratgy2_entry_time"))
     kill_switch = int(cfg.get("realtime", "kill_switch"))  # If 1 exit the program
     if kill_switch == 1:
-        iLog("Found Kill switch set to 1 in .ini file. Program to be Aborted.",True,True)
+        iLog(f"{strmsgSuffix} Found Kill switch set to 1 in .ini file. Program to be Aborted.",True,True)
         # Reset the kill switch to 0 in the .ini file
         cfg.set("realtime","kill_switch","0")
         try:
@@ -1159,9 +1164,9 @@ def get_realtime_config():
                 cfg.write(configfile)
                 configfile.close()
         except Exception as e:
-            iLog(f"Error updating kill_switch to 0 in the .ini file. {e}",True,True)
+            iLog(f"{strmsgSuffix} Error updating kill_switch to 0 in the .ini file. {e}",True,True)
 
-        iLog("Kill switch reset to 0. Exiting the program.",True,True)
+        iLog(f"{strmsgSuffix} Kill switch reset to 0. Exiting the program.",True,True)
         sys.exit(0)
 
 
@@ -1194,7 +1199,7 @@ def delete_old_log_files(log_dir="./log", days=30):
                     except Exception as e:
                         iLog(f"Could not delete {file_path}: {e}")
 
-    iLog(f"delete_old_log_files() : Deleted {deleted} log files older than {days} days from {log_dir}")
+    iLog(strmsgSuffix + f"delete_old_log_files() : Deleted {deleted} log files older than {days} days from {log_dir}")
 
 
 def nth_weekday_of_current_month(n, weekday):
@@ -1261,7 +1266,7 @@ def adjust_orders():
             iLog(strmsgSuffix + "No open sell option orders found!")
             continue
             
-        iLog(strmsgSuffix + f"Found open orders:\n {df_open.to_string(max_rows=20, max_cols=20)}")    # {len(df_open)}
+        iLog(strmsgSuffix + f"Found open orders:\n {df_open.to_string(max_rows=20, max_cols=35)}")    # {len(df_open)}
 
         if  kiteuser["risk_profile"] == "H":
             multiplier_factor = adjust_orders_multiplier_factor_risk_H      # For risk_profile = H -> 1, M ->2, L ->3
@@ -1440,14 +1445,15 @@ if log_to_file: sys.stdout = sys.stderr = open(LOG_FILE, "a") # use flush=True p
 strChatID = cfg.get("tokens", "chat_id")
 strBotToken = cfg.get("tokens", "bot_token")    #Bot include "bot" prefix in the token
 channel_id = cfg.get("tokens", "channel_id").strip()  
+strmsgSuffix = "[ROOT99]| "
 
 # Kept the below line here as telegram bot token is read from the .ini file in the above line 
-iLog(f"====== Starting Algo ({version}) ====== @ {datetime.datetime.now()}",True,True)
-iLog(f"Logging to file :{LOG_FILE}",True)
+iLog(strmsgSuffix + f"====== Starting Algo ({version}) ====== @ {datetime.datetime.now()}",True,True)
+iLog(strmsgSuffix + f"Logging to file :{LOG_FILE}",True)
 
 exchange_holiday_dates = cfg.get("info", "exchange_holiday_dates").split(",") # List of holidays in the format 'YYYY-MM-DD'
 if datetime.date.today().strftime("%Y-%m-%d") in exchange_holiday_dates:
-    iLog(f"Today {datetime.date.today().strftime('%Y-%m-%d')} is exchange holiday. Initiating VM shutdown and exiting the program.",True,True)
+    iLog(strmsgSuffix + f"Today {datetime.date.today().strftime('%Y-%m-%d')} is exchange holiday. Initiating VM shutdown and exiting the program.",True,True)
     shutdown_oracle_vm()
     sys.exit(0)
 
@@ -1632,16 +1638,16 @@ for section in cfg.sections():
 
                 kite = Zerodha(user['userid'] , user['password'], user['totp_key'], user['api_key'], user['api_secret'], "tokpath.txt")
 
-                iLog(f"Root User {user['userid']} Logged in successfuly.",True)
+                iLog(strmsgSuffix + f"Root User {user['userid']} Logged in successfuly.",True)
 
                 if cfg.get(section, "active")=='Y': #Root user may not be active in trading
                     user["kite_object"] = kite
                     kite_users.append(user)
-                    iLog(f"Root User {user['userid']} is Active in Trading.",True)
+                    iLog(strmsgSuffix + f"Root User {user['userid']} is Active in Trading.",True)
 
 
             except Exception as e:
-                iLog(f"Unable to login root user. Pls check credentials. {e}",True)
+                iLog(strmsgSuffix + f"Unable to login root user. Pls check credentials. {e}",True)
         
         
         elif  cfg.get(section, "active")=='Y':
@@ -1652,15 +1658,15 @@ for section in cfg.sections():
 
                 kite_users.append(user)
 
-                iLog(f"[{user['userid'] }] User Logged in successfuly.",True)
+                iLog(strmsgSuffix + f"[{user['userid'] }] User Logged in successfuly.",True)
 
             except Exception as e:
-                iLog(f"[{user['userid'] }] Unable to login user. Pls check credentials. {e}",True)
+                iLog(strmsgSuffix + f"[{user['userid'] }] Unable to login user. Pls check credentials. {e}",True)
 
 
 
 if len(kite_users)<1:
-    iLog(f"Unable to load or No users found in the .ini file",True)
+    iLog(strmsgSuffix + f"Unable to load or No users found in the .ini file",True)
     sys.exit(0)
 
 
@@ -1707,14 +1713,14 @@ while True:
         # df_BFO.to_csv("./log/instruments_bfo2.csv",index=False)
         break
     except Exception as ex:
-        iLog(f"Exception occurred {ex}. Will wait for 10 seconds before retry.",True)
+        iLog(strmsgSuffix + f"Exception occurred {ex}. Will wait for 10 seconds before retry.",True)
         time.sleep(10)
 
 df_nifty_futs = df[(df.name == 'NIFTY') &  (df.instrument_type == 'FUT') & (df.segment == 'NFO-FUT')].sort_values('expiry')
 
 # df_nifty_futs.iloc[0/1/2] # Near/Mid/Far month expiry
 
-iLog (f"Far month Nifty Future Expiry: {df_nifty_futs.iloc[2]['expiry']} and Tradingsymbol: {df_nifty_futs.iloc[2]['tradingsymbol']}",True)
+iLog (strmsgSuffix + f"Far month Nifty Future Expiry: {df_nifty_futs.iloc[2]['expiry']} and Tradingsymbol: {df_nifty_futs.iloc[2]['tradingsymbol']}",True)
 
 
 df = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry==curr_expiry_date) ]
@@ -1752,7 +1758,7 @@ sensex_atm = round(int( kite.ltp(instruments)[instruments[2]]["last_price"] ),-2
 india_vix = kite.ltp('NSE:INDIA VIX')['NSE:INDIA VIX']['last_price']
 
 
-iLog(f"Nifty ATM : {nifty_atm} Sensex ATM : {sensex_atm} India VIX : {india_vix}",True)
+iLog(strmsgSuffix + f"Nifty ATM : {nifty_atm} Sensex ATM : {sensex_atm} India VIX : {india_vix}",True)
 
 
 
@@ -1763,27 +1769,27 @@ lst_sensex_opt = df_BFO[ ((df_BFO.strike>=sensex_atm-3000) & (df_BFO.strike<=sen
 
 
 if not lst_nifty_opt and str(dow) in nifty_trade_days:
-    iLog("Error. No Nifty options found for trading. Exiting the program.",True,True)
+    iLog(strmsgSuffix + "Error. No Nifty options found for trading. Exiting the program.",True,True)
     sys.exit(0)
 
 if not lst_sensex_opt and str(dow) in sensex_trade_days:
-    iLog("Error. No Sensex options found for trading. Exiting the program.",True,True)
+    iLog(strmsgSuffix + "Error. No Sensex options found for trading. Exiting the program.",True,True)
     sys.exit(0) 
 
 # Print all global variables and their values
 primitive_and_structures = (int, float, bool, str, dict, list, set, tuple, pd.DataFrame)
 
-iLog("Global Variables and their values:")
+iLog(strmsgSuffix + "Global Variables and their values:")
 global_vars = globals()
 for name, value in list(global_vars.items()):
     if isinstance(value, primitive_and_structures) and not name.startswith("__") and name not in ['global_vars','primitive_and_structures','dict_token_expiry','kite_users']:
-        iLog(f"{name} = {value}")
+        iLog(strmsgSuffix + f"{name} = {value}")
 
 
 ################# Test Area Start #########################
 # strategy1()
-for kiteuser in kite_users:
-    process_orders(kiteuser)
+# for kiteuser in kite_users:
+#     process_orders(kiteuser)
 #     place_NSE_option_orders_fixed(kiteuser)
 #     book_profit_eod(kiteuser) 
 # place_NSE_option_orders_fixed(kite_users[0])
@@ -1825,7 +1831,7 @@ while cur_HHMM > 913 and cur_HHMM < 1531:
 
     # Run Strategy1
     if stratgy1_entry_time==cur_HHMM and last_stratgy1_triggered != cur_HHMM:
-        iLog(f"Triggering Strategy1 - Far OTM Strangle",True,True)
+        iLog(strmsgSuffix + f"Triggering Strategy1 - Far OTM Strangle",True,True)
         strategy1()
         last_stratgy1_triggered = cur_HHMM
 
@@ -1864,7 +1870,7 @@ while cur_HHMM > 913 and cur_HHMM < 1531:
     # iLog(f"Processing Time(secs) = {t2:.2f}",True)
     # iLog(f"cur_min={cur_min} cur_HHMM={cur_HHMM} : Processing Time={t2:.2f}")
     if t2 > 2.0: 
-        iLog(f"Alert! Increased Processing time(secs) = {t2:.2f}",True)
+        iLog(strmsgSuffix + f"Alert! Increased Processing time(secs) = {t2:.2f}",True)
 
 
     cur_HHMM = int(datetime.datetime.now().strftime("%H%M"))
@@ -1875,14 +1881,14 @@ while cur_HHMM > 913 and cur_HHMM < 1531:
     # Get the realtime config information every 2 mins
     if time.time()>nxt_2min: 
         nxt_2min = time.time() + (2 * 60)
-        iLog("In 2 mins block")
+        iLog(strmsgSuffix + "In 2 mins block")
         get_realtime_config()
 
 
     # Print MTM for each user every 5 mins
     if time.time()>nxt_5min:
         nxt_5min = time.time() + (5 * 60)
-        iLog("In 5 mins block")
+        iLog(strmsgSuffix + "In 5 mins block")
         
         for kiteuser in kite_users:
             df_pos = get_positions(kiteuser)
@@ -1891,7 +1897,7 @@ while cur_HHMM > 913 and cur_HHMM < 1531:
     # Adjust options orders on expiry of nifty and sensex
     if time.time()>nxt_1hr:
         nxt_1hr = time.time() + (60 * 60)
-        iLog("In 1 hr block")
+        iLog(strmsgSuffix + "In 1 hr block")
 
         if (curr_expiry_date == datetime.date.today() or curr_expiry_date_BFO == datetime.date.today()) and (cur_HHMM > stratgy1_entry_time and  cur_HHMM < 1330):  # Do not adjust orders after 1:30 PM
             adjust_orders()
@@ -1909,4 +1915,4 @@ for kiteuser in kite_users:
 if dow==delete_old_log_files_dow:  # Monday
     delete_old_log_files(log_dir="./log", days=delete_old_log_files_days)  # Delete old log files every monday for the last 30 days
 
-iLog(f"====== End of Algo ====== @ {datetime.datetime.now()}",True,True)
+iLog(strmsgSuffix + f"====== End of Algo ====== @ {datetime.datetime.now()}",True,True)
