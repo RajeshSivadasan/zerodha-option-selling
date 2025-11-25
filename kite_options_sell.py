@@ -21,7 +21,7 @@
 #TODO Buy Longs before creating shorts for Margin benefits
 #TODO book_profit_PERC to be revisited for Buy
 
-version = "1.5.4.5"
+version = "1.5.4.6"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -1380,20 +1380,29 @@ def adjust_orders():
                 iLog(strmsgSuffix + f"{tradingsymbol}: Lowest order price {lowest_price} is 5x greater than LTP {ltp} ,  Adjusting orders...")
 
                 # Assign new prices: 3x, 5x, 7x ... lowest_price
-                
+                prev_price = ((ltp*multiplier_factor)//10)*10   # multiplier_factor=3 for risk_profile=L
                 for idx, row in df_contract.iterrows():
-                    multiplier = 3 + (multiplier_factor * (idx+1))   # For multiplier_factor = 2 -> 3, 5, 7, 9...
-                    new_price = round(ltp * multiplier, 1)
-                    iLog(strmsgSuffix + f"idx={idx}, multiplier_factor={multiplier_factor}, multiplier={multiplier}, new_price={new_price} qty={row['quantity']}")
+                    if idx == 1:
+                        new_price = prev_price
+                    else:
+                        new_price = prev_price * 1.5
+
+                    # multiplier = 3 + (multiplier_factor * (idx))   # For multiplier_factor = 2 -> 3, 5, 7, 9...
+                    # # new_price = round(ltp * multiplier, 1)
+                    # new_price = ((ltp * multiplier)//10)*10
+                    old_price = row['price']
+                    iLog(strmsgSuffix + f"idx={idx}, multiplier_factor={multiplier_factor}, old_price={old_price}, new_price={new_price} qty={row['quantity']}")
                     
-                    try:
-                        kite_obj.modify_order(variety=kite_obj.VARIETY_REGULAR,order_id=row['order_id'], price=new_price, quantity=abs(row['quantity']))
+                    if new_price < old_price: 
+                        try:
+                            kite_obj.modify_order(variety=kite_obj.VARIETY_REGULAR,order_id=row['order_id'], price=new_price, quantity=abs(row['quantity']))
+                            
+                            iLog(strmsgSuffix + f"{tradingsymbol}: Modified order {row['order_id']} -> new price {new_price}")
                         
-                        iLog(strmsgSuffix + f"{tradingsymbol}: Modified order {row['order_id']} -> new price {new_price}")
-                    
-                    except Exception as e:
-                        iLog(strmsgSuffix + f"{tradingsymbol}: Failed to modify order {row['order_id']}. {e}")
-                
+                        except Exception as e:
+                            iLog(strmsgSuffix + f"{tradingsymbol}: Failed to modify order {row['order_id']}. {e}")
+                    else:
+                        iLog(strmsgSuffix + f"{tradingsymbol}: New price is greater than old price. No modification done.")
             else:
                 iLog(strmsgSuffix + f"{tradingsymbol}: LTP {ltp} is within range, lowest order price is {lowest_price}. No action.")
 
