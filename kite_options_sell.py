@@ -21,7 +21,7 @@
 #TODO Buy Longs before creating shorts for Margin benefits
 #TODO book_profit_PERC to be revisited for Buy
 
-version = "1.5.4.4"
+version = "1.5.4.5"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -1083,7 +1083,7 @@ def get_positions(kiteuser,exchange='BOTH'):
                 df_pos["base_lot"] = df_pos["exchange"].str.strip().map({"NFO": nifty_opt_per_lot_qty , "BFO": sensex_opt_per_lot_qty})
                 df_pos["profit_target_amt"] = ((abs(df_pos["sell_quantity"] / df_pos["base_lot"]) * nifty_avg_margin_req_per_lot) * (kiteuser["profit_target_perc"] / 100))
                 # df_pos["profit_target_amt"] = (abs(df_pos.sell_quantity/50)*nifty_avg_margin_req_per_lot) * (kiteuser["profit_target_perc"]/100)    # used sell_quantity insted of quantity to captue net profit target
-                return df_pos[['tradingsymbol','instrument_token','quantity','sell_quantity','mtm','profit_target_amt','ltp','expiry','exchange','average_price','base_lot']]
+                return df_pos[['tradingsymbol','instrument_token','quantity','sell_quantity','mtm','profit_target_amt','ltp','expiry','exchange','average_price','base_lot','last_price']]
 
 
             # for pos in dict_positions:
