@@ -20,6 +20,7 @@
 #TODO Gap up to be addressed by mean reversion logic
 #TODO Buy Longs before creating shorts for Margin benefits
 #TODO book_profit_PERC to be revisited for Buy
+#TODO Bear Call Spread and bear put spread implementation 
 
 version = "1.5.4.6"
 # Kite bypass api video (from TradeViaPython)
@@ -825,8 +826,10 @@ def place_BSE_option_orders_fixed(kiteuser):
     put_options_count = df_pos[df_pos['tradingsymbol'].str.startswith("SENSEX") & df_pos['tradingsymbol'].str.endswith("PE")].shape[0]
 
 
+
     if call_options_count+put_options_count > 0:
         # Existing positions found, place orders for existing positions
+        iLog(strMsgPrefix + f"Existing Call options count={call_options_count}, Put options count={put_options_count}")
 
         # df_pos =  df_pos[df_pos.tradingsymbol.str.endswith(('CE','PE'),na=False)]
 
@@ -888,25 +891,25 @@ def place_BSE_option_orders_fixed(kiteuser):
 
         # orders for existing options 
         for opt in df_pos.itertuples():
-            if opt.tradingsymbol==dict_nifty_ce["tradingsymbol"] or opt.tradingsymbol==dict_nifty_pe["tradingsymbol"]:
+            if opt.tradingsymbol==dict_sensex_ce["tradingsymbol"] or opt.tradingsymbol==dict_sensex_pe["tradingsymbol"]:
                 continue  # Already placed above
             else:
                 # Placing orders for other existing options
                 iLog(strMsgPrefix + f"Placing orders for existing option {opt.tradingsymbol} with last_price={opt.last_price}")
                 # Get last price of the option
                 if float(opt.last_price ) <= float(sensex_ltp1_lst[0]):
-                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]))   # 60
-                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]))   # 90
-                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(sensex_ltp4_lst[1]), float(sensex_ltp4_lst[0]))   # 120
+                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')   # 60
+                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')   # 90
+                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(sensex_ltp4_lst[1]), float(sensex_ltp4_lst[0]), exchange='BFO')   # 120
                 
                 elif float(opt.last_price ) > float(sensex_ltp1_lst[0]) and float(opt.last_price ) <= float(sensex_ltp2_lst[0]):
-                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]))   # 90
-                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(sensex_ltp4_lst[1]), float(sensex_ltp4_lst[0]))   # 120
-                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(sensex_ltp5_lst[1]), float(sensex_ltp5_lst[0]))   # 150   
+                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')   # 90
+                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(sensex_ltp4_lst[1]), float(sensex_ltp4_lst[0]), exchange='BFO')   # 120
+                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(sensex_ltp5_lst[1]), float(sensex_ltp5_lst[0]), exchange='BFO')   # 150   
 
                 elif float(opt.last_price ) > float(sensex_ltp2_lst[0]) and float(opt.last_price ) <= float(sensex_ltp3_lst[0]):
-                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(sensex_ltp4_lst[1]), float(sensex_ltp4_lst[0]))   # 120
-                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(sensex_ltp5_lst[1]), float(sensex_ltp5_lst[0]))   # 150
+                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(sensex_ltp4_lst[1]), float(sensex_ltp4_lst[0]), exchange='BFO')   # 120
+                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(sensex_ltp5_lst[1]), float(sensex_ltp5_lst[0]), exchange='BFO')   # 150
 
 
 
@@ -2019,6 +2022,7 @@ for name, value in list(global_vars.items()):
 ################# Test Area Start #########################
 # strategy1()
 # for kiteuser in kite_users:
+#     place_BSE_option_orders_fixed(kiteuser)
 #     process_orders(kiteuser)
 #     place_NSE_option_orders_fixed(kiteuser)
 #     book_profit_eod(kiteuser) 
