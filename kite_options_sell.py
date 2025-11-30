@@ -22,7 +22,7 @@
 #TODO book_profit_PERC to be revisited for Buy
 #TODO Bear Call Spread and bear put spread implementation 
 
-version = "1.5.4.6"
+version = "1.5.4.6w"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -1000,14 +1000,14 @@ def process_orders(kiteuser,flg_place_orders=False):
 
 
     # Check if profit/loss target achieved
-    kite_margin = kiteuser["kite_object"].margins()["equity"]["utilised"]["debits"]
+    kite_margin = kiteuser["kite_object"].margins()["equity"]["utilised"]["debits"] # Check if open order margins are also included
     net_margin_utilised = sum(abs(df_pos.quantity/nifty_opt_per_lot_qty)*nifty_avg_margin_req_per_lot) 
     profit_target = round(net_margin_utilised * (kiteuser['profit_target_perc']/100))
     mtm = round(sum(df_pos.mtm),2)
 
     # position/quantity will be applicable for each symbol
     if int(time.time())%180 == 0 :  # Wait for 3 mins to print into log
-        strMsg = strMsgSuffix + f" Existing position {pos} available. Overall mtm={mtm} profit_target={profit_target} net_margin_utilised={net_margin_utilised} kite_margin={kite_margin}" 
+        strMsg = strMsgSuffix + f" Existing position available. Overall mtm={mtm} profit_target={profit_target} net_margin_utilised={net_margin_utilised} kite_margin={kite_margin}" 
         iLog(strMsg,True)
 
     # May be revised based on the overall profit strategy
@@ -1139,7 +1139,6 @@ def strategy1():
                 except Exception as e:
                     iLog(f"[{kiteuser['userid']}]| Exception '{e}' occured while processing place_NSE_option_orders_fixed(kiteuser) in parallel.", True)
 
-    
 
 # Check if we need to set SL for this strategy
 def strategy2(kiteuser):
@@ -1513,6 +1512,7 @@ def buy_sell_futures_old():
                 elif df_pos.shape[0] > 1:
                     iLog(strMsgSuffix + f" Multiple Futures positions found. Men at Work!!!")
 
+
 def buy_sell_futures():
     """
     Generic Long/Short Future Strategy for far month Nifty.
@@ -1633,6 +1633,24 @@ def buy_sell_futures():
                     transaction_type=entry_side
                 )
 
+
+def market_open_orders(kiteuser,nifty_change_points):
+    '''
+    Place orders at market open based on the settings in the .ini file
+    '''
+    strMsgSuffix = "market_open_orders():"
+    iLog(strMsgSuffix)
+
+    if (abs(nifty_change_points) < 50):
+        # OTM 200 PE and CE Sell
+        pass
+    elif abs(nifty_change_points) > mkt_opn_orders_gap_points:
+        # Call Sell - OTM 100
+        if nifty_change_points > 0:
+            pass
+        else:
+            # Put Sell - OTM 50
+            pass    
 
 
 
@@ -1793,7 +1811,7 @@ nifty_fut_trade_entry_pts = int(cfg.get("info", "nifty_fut_trade_entry_pts"))  #
 nifty_fut_trade_exit_pts = int(cfg.get("info", "nifty_fut_trade_exit_pts"))  # 600
 
 mkt_opn_orders_enabled = int(cfg.get("info", "mkt_opn_orders_enabled"))  # 0/1
-
+mkt_opn_orders_gap_points = int(cfg.get("info", "mkt_opn_orders_gap_points"))  # 50 points
 # nifty_non_expiry_trade_days = cfg.get("info", "nifty_non_expiry_trade_days").split(",")
 
 
@@ -2038,10 +2056,18 @@ for name, value in list(global_vars.items()):
 ########################################################
 # Code block to place orders at immediate market opening
 ########################################################
-mkt_opn_orders_enabled = 0
+if mkt_opn_orders_enabled :
+    #Get Nifty LTP and change points from previous day close
+    nifty_ltp, nifty_change_points = get_nifty_price_change()
 
+    # nifty_change_points = 90
 
-
+    # if gap is greater than 100 points or less than 50 points
+    if (abs(nifty_change_points) < 30) or (abs(nifty_change_points) > mkt_opn_orders_gap_points):
+        # OTM 200 PE and CE Sell
+        for kiteuser in kite_users:
+            if kiteuser['mkt_opn_orders_enabled']==1:
+                market_open_orders(kiteuser, nifty_change_points)
 
 
 
