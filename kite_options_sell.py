@@ -22,7 +22,7 @@
 #TODO book_profit_PERC to be revisited for Buy
 #TODO Bear Call Spread and bear put spread implementation 
 
-version = "1.5.4.6w"
+version = "1.5.4.7w"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -1387,7 +1387,7 @@ def adjust_orders():
                     if idx == 1:
                         new_price = prev_price
                     else:
-                        new_price = prev_price * 1.5
+                        new_price = prev_price * 1.5 * idx
 
                     # multiplier = 3 + (multiplier_factor * (idx))   # For multiplier_factor = 2 -> 3, 5, 7, 9...
                     # # new_price = round(ltp * multiplier, 1)
