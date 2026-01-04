@@ -1,5 +1,5 @@
 # Todo:
-#TODO Check API subscription expiry date of RajPaid app at https://developers.kite.trade/apps and ensure its extended before expiry 10-Jan-2026
+#TODO Check API subscription expiry date of RajPaid app at https://developers.kite.trade/apps and ensure its extended before expiry 14-Jun-2026
 #TODO Reentry\restructure  orders after squareoff or when premium goes down
 # Need to check and update or cancel existing order before placing squareoff order
 # 
@@ -18,11 +18,12 @@
 # 1.5.4 Restricted Level 1 market orders only for risk profile H and M 
 
 #TODO Gap up to be addressed by mean reversion logic
-#TODO Buy Longs before creating shorts for Margin benefits
+#TODO Buy Longs before creating shorts for Margin benefits, may be applicable for High Risk profile with higher premium
 #TODO book_profit_PERC to be revisited for Buy
 #TODO Bear Call Spread and bear put spread implementation 
 
-version = "1.5.4.7w"
+
+version = "1.5.4.8w"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -1378,22 +1379,35 @@ def adjust_orders():
                 iLog(strmsgSuffix + f"Failed to fetch LTP for {tradingsymbol}. {e}")
                 continue
 
-            if lowest_price > (ltp*5) :
+            print(f"{exchange}:{tradingsymbol}: LTP={ltp}, lowest_price={lowest_price}")
+            
+            if ltp<4:
+                iLog(strmsgSuffix + f"{tradingsymbol}: LTP {ltp} is less than 4. Cancelling all the sell orders...",True)
+                for idx, row in df_contract.iterrows():
+                    try:
+                        kite_obj.cancel_order(variety=kite_obj.VARIETY_REGULAR, order_id=row['order_id'])
+                        iLog(strmsgSuffix + f"{tradingsymbol}: Cancelled order {row['order_id']} as LTP {ltp} < 4")
+                    except Exception as e:
+                        iLog(strmsgSuffix + f"{tradingsymbol}: Failed to cancel order {row['order_id']}. {e}",True)
+                continue
+            
+            elif lowest_price > (ltp*5) :
                 iLog(strmsgSuffix + f"{tradingsymbol}: Lowest order price {lowest_price} is 5x greater than LTP {ltp} ,  Adjusting orders...")
 
                 # Assign new prices: 3x, 5x, 7x ... lowest_price
-                prev_price = ((ltp*multiplier_factor)//10)*10   # multiplier_factor=3 for risk_profile=L
+                prev_price = round(ltp*multiplier_factor)   # multiplier_factor=3 for risk_profile=L
+                row_num = 1 # external row counter used as the idx was not proper after groupby of tradingsymbol
                 for idx, row in df_contract.iterrows():
-                    if idx == 1:
+                    if row_num == 1:
                         new_price = prev_price
                     else:
-                        new_price = prev_price * 1.5 * idx
-
+                        new_price = prev_price * 1.5 * row_num
+                    
                     # multiplier = 3 + (multiplier_factor * (idx))   # For multiplier_factor = 2 -> 3, 5, 7, 9...
                     # # new_price = round(ltp * multiplier, 1)
                     # new_price = ((ltp * multiplier)//10)*10
                     old_price = row['price']
-                    iLog(strmsgSuffix + f"idx={idx}, multiplier_factor={multiplier_factor}, old_price={old_price}, new_price={new_price} qty={row['quantity']}")
+                    iLog(strmsgSuffix + f"row_num={row_num}, idx={idx}, multiplier_factor={multiplier_factor}, prev_price={prev_price}, old_price={old_price}, new_price={new_price} qty={row['quantity']}")
                     
                     if new_price < old_price: 
                         try:
@@ -1405,6 +1419,8 @@ def adjust_orders():
                             iLog(strmsgSuffix + f"{tradingsymbol}: Failed to modify order {row['order_id']}. {e}")
                     else:
                         iLog(strmsgSuffix + f"{tradingsymbol}: New price is greater than old price. No modification done.")
+                    
+                    row_num += 1
             else:
                 iLog(strmsgSuffix + f"{tradingsymbol}: LTP {ltp} is within range, lowest order price is {lowest_price}. No action.")
 
@@ -1434,12 +1450,15 @@ def get_nifty_price_change():
     # Check this in premarket hours
     # To find nifty open range to decide market bias (Long,Short,Neutral)
     # Returns the last price and points change from previous close
+    strMsgSuffix = "get_nifty_price_change():"
+    iLog(strMsgSuffix)
 
     nifty_olhc = kite.ohlc("NSE:NIFTY 50")
     last_price = round(nifty_olhc["NSE:NIFTY 50"]["last_price"])
     close = round(nifty_olhc["NSE:NIFTY 50"]["ohlc"]["close"])
     # perc_change = round(((last_price - close)/close)*100,2)
 
+    iLog(strMsgSuffix+ f" Nifty last_price={last_price} previous_close={close} change_points={last_price - close} ")
     return last_price, round(last_price - close)
 
 
@@ -1640,6 +1659,13 @@ def market_open_orders(kiteuser,nifty_change_points):
     '''
     strMsgSuffix = "market_open_orders():"
     iLog(strMsgSuffix)
+
+    if nifty_change_points>0:
+        # Call Sell - OTM 100
+        pass
+    elif nifty_change_points<0:
+        # Put Sell - OTM 50
+        pass
 
     if (abs(nifty_change_points) < 50):
         # OTM 200 PE and CE Sell
@@ -2132,10 +2158,7 @@ while cur_HHMM > 913 and cur_HHMM < 1531:
     if t2 > 2.0: 
         iLog(strmsgSuffix + f"Alert! Increased Processing time(secs) = {t2:.2f}",True)
 
-
-    cur_HHMM = int(datetime.datetime.now().strftime("%H%M"))
-
-    time.sleep(interval_seconds)   # Process the loop after every n seconds
+    
 
 
     # Get the realtime config information every 2 mins
@@ -2162,7 +2185,8 @@ while cur_HHMM > 913 and cur_HHMM < 1531:
         if (curr_expiry_date == datetime.date.today() or curr_expiry_date_BFO == datetime.date.today()) and (cur_HHMM > stratgy1_entry_time and  cur_HHMM < 1330):  # Do not adjust orders after 1:30 PM
             adjust_orders()
 
-
+    time.sleep(interval_seconds)   # Process the loop after every n seconds
+    cur_HHMM = int(datetime.datetime.now().strftime("%H%M"))
 
     # End of While loop .. algo activities
 
