@@ -16,6 +16,7 @@
 # 1.5.3.1 Adjust orders multiplier factor based on risk profile H/M/L; user specific initial lot size implemented
 # 1.5.3.2 Immediate market opening orders implementation in progress <<<<<<<<>>>>>>>>>
 # 1.5.4 Restricted Level 1 market orders only for risk profile H and M 
+# 1.5.4.9w Added Bull Call Spread strategy to be triggered on Monday only
 
 #TODO Gap up to be addressed by mean reversion logic
 #TODO Buy Longs before creating shorts for Margin benefits, may be applicable for High Risk profile with higher premium
@@ -23,7 +24,7 @@
 #TODO Bear Call Spread and bear put spread implementation 
 
 
-version = "1.5.4.8w"
+version = "1.5.4.9w"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -1142,8 +1143,58 @@ def strategy1():
 
 
 # Check if we need to set SL for this strategy
-def strategy2(kiteuser):
-    pass
+def place_NSE_call_spread_wrapper():
+
+    global df_nifty_opt_ce_long, df_nifty_opt_ce_short
+
+    # Get the long and short call instruments
+    dict_nifty_opt_ltp = kite.ltp(lst_nifty_opt)
+
+    # Convert the option ltp dict to dataframe for filtering option
+    df_nifty_opt = pd.DataFrame.from_dict(dict_nifty_opt_ltp,orient='index')
+
+    df_nifty_opt['type']= df_nifty_opt.index.str[-2:]               # Create type column
+    df_nifty_opt['tradingsymbol'] = df_nifty_opt.index.str[4:]      # Create tradingsymbol column
+
+
+    df_nifty_opt_ce_long = df_nifty_opt[(df_nifty_opt.type=='CE') & (df_nifty_opt.last_price==df_nifty_opt[(df_nifty_opt.type=='CE') & (df_nifty_opt.last_price<=nifty_ce_long_price)].last_price.max())]
+    df_nifty_opt_ce_short = df_nifty_opt[(df_nifty_opt.type=='CE') & (df_nifty_opt.last_price==df_nifty_opt[(df_nifty_opt.type=='CE') & (df_nifty_opt.last_price<=nifty_ce_short_price)].last_price.max())]
+    
+    
+    iLog(f"place_NSE_call_spread_wrapper(): Long Call selected is : {df_nifty_opt_ce_long.iloc[0,3]}, last_price = {df_nifty_opt_ce_long.iloc[0,1]}")
+    iLog(f"place_NSE_call_spread_wrapper(): Short Call selected is : {df_nifty_opt_ce_short.iloc[0,3]}, last_price = {df_nifty_opt_ce_short.iloc[0,1]}")
+
+        # "tradingsymbol": df_nifty_opt_ce_long.iloc[0,3],
+        # "last_price": df_nifty_opt_ce_long.iloc[0,1]
+
+    
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(kite_users)) as executor:
+        futures = {executor.submit(place_NSE_call_spread, kiteuser): kiteuser for kiteuser in kite_users}
+        for future in concurrent.futures.as_completed(futures):
+            kiteuser = futures[future]
+            try:
+                future.result()
+            except Exception as e:
+                iLog(f"[{kiteuser['userid']}]| Exception '{e}' occured while processing place_NSE_call_spread(kiteuser) in parallel.", True)
+
+
+def place_NSE_call_spread(kiteuser):
+    strMsgPrefix = f"[{kiteuser['userid']}]| place_NSE_call_spread(): "
+
+    iLog(strMsgPrefix)
+
+    base_qty = int(kiteuser['nifty_opt_base_lot']) * nifty_opt_per_lot_qty
+    initial_qty = int(kiteuser['nifty_opt_initial_lot']) * nifty_opt_per_lot_qty
+
+    iLog(strMsgPrefix + f"base_qty={base_qty}, initial_qty={initial_qty}") 
+
+    qty = 2 * nifty_opt_per_lot_qty # Need to be parameterized
+    # Place base orders
+    place_order(kiteuser, df_nifty_opt_ce_long.iloc[0,3], qty*2 , 0.0, "BUY")    # Buy Far Call
+    place_order(kiteuser, df_nifty_opt_ce_short.iloc[0,3], qty , 0.0 )   # Sell Near Call
+
+    place_order(kiteuser, df_nifty_opt_ce_short.iloc[0,3], qty , 30.0 )   # Sell Near Call
+
 
 
 def book_profit_PERC(kiteuser,df_pos):
@@ -1841,7 +1892,12 @@ mkt_opn_orders_gap_points = int(cfg.get("info", "mkt_opn_orders_gap_points"))  #
 # nifty_non_expiry_trade_days = cfg.get("info", "nifty_non_expiry_trade_days").split(",")
 
 
+nifty_ce_long_price = float(cfg.get("info", "nifty_ce_long_price")) #2.0
+nifty_ce_short_price = float(cfg.get("info", "nifty_ce_short_price")) #16.0
 
+# For call spread strategy
+df_nifty_opt_ce_long = None
+df_nifty_opt_ce_short = None
 
 # Ravigupta code
 # import requests, json, pyotp
@@ -2101,7 +2157,7 @@ if mkt_opn_orders_enabled :
 
 # Check current time
 cur_HHMM = int(datetime.datetime.now().strftime("%H%M"))
-last_stratgy1_triggered = cur_HHMM
+last_stratgy1_triggered = last_stratgy2_triggered = cur_HHMM
 
 nxt_2min = time.time() + (2 * 60) 
 nxt_5min = time.time() + (5 * 60)
@@ -2121,8 +2177,14 @@ while cur_HHMM > 913 and cur_HHMM < 1531:
         strategy1()
         last_stratgy1_triggered = cur_HHMM
 
+    if str(dow) == 1 and stratgy2_entry_time==cur_HHMM and last_stratgy2_triggered != cur_HHMM:
+        iLog(strmsgSuffix + f"Triggering Strategy2 - Bull Call Spread",True,True)
+        place_NSE_call_spread_wrapper()
+        last_stratgy2_triggered = cur_HHMM
+    
+    
     # Run EOD profit booking / Squareoff
-    elif eod_process_time==cur_HHMM:
+    if eod_process_time==cur_HHMM:
         if book_profit_eod_processed == 0 :
             # Book profit at eod or loss in case expiry
             for kiteuser in kite_users:
@@ -2132,7 +2194,7 @@ while cur_HHMM > 913 and cur_HHMM < 1531:
         eod_process_time = 0
 
     # Run process_orders
-    elif cur_HHMM > 916:
+    if cur_HHMM > 916:
         # Run process_orders in parallel for all kiteusers
         with concurrent.futures.ThreadPoolExecutor(max_workers=len(kite_users)) as executor:
             futures = {executor.submit(process_orders, kiteuser): kiteuser for kiteuser in kite_users}
@@ -2143,12 +2205,7 @@ while cur_HHMM > 913 and cur_HHMM < 1531:
                 except Exception as e:
                     iLog(f"[{kiteuser['userid']}]| Exception '{e}' occured while processing process_orders(kiteuser) in parallel.", True)
 
-        # for kiteuser in kite_users:
-        #     try:
-        #         process_orders(kiteuser)
 
-        #     except Exception as e:
-        #         iLog(f"[{kiteuser['userid']}]| Exception '{e}' occured while processing process_orders(kiteuser) in for loop line 1279.",True)
 
 
     # Find processing time and Log only if processing takes more than 2 seconds
