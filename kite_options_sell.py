@@ -18,15 +18,21 @@
 # 1.5.4 Restricted Level 1 market orders only for risk profile H and M 
 # 1.5.4.9w Added Bull Call Spread strategy to be triggered on Monday only
 
+#TODO FIX P/L calculation logic
 #TODO Gap up to be addressed by mean reversion logic
 #TODO Buy Longs before creating shorts for Margin benefits, may be applicable for High Risk profile with higher premium
 #TODO book_profit_PERC to be revisited for Buy
-#TODO Bear Call Spread and bear put spread implementation 
-
+#TODO Bear Call Spread implementation 
 
 version = "1.5.4.9w"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
+
+# TODO ----- GAMMA BLASTTTTTTTTTTTTTTTTT ----------------
+# The core logic behind the indicator involves identifying unusually large candles within this time frame. 
+# It compares the size of the current candle to the average size of the previous five candles. 
+# If the current candle is at least twice as large and shows clear direction (bullish or bearish), the script flags it as a potential gamma blast. 
+
 
 
 # Script to be scheduled at 9:14 AM IST
@@ -50,12 +56,17 @@ import sys
 import configparser
 import pandas as pd
 import requests
+
 # from kiteconnect import KiteTicker    # Used for websocket only
 
-from kiteconnect import KiteConnect
+from kiteconnect import KiteConnect , KiteTicker
 
 import concurrent.futures
 
+
+from collections import deque
+tick_buffer = deque(maxlen=100000)
+import csv
 
 # ---- For API Based login -----------------
 LOGINURL = "https://kite.zerodha.com/api/login"
@@ -664,7 +675,7 @@ def place_NSE_option_orders_fixed(kiteuser):
 
 
     if call_options_count+put_options_count > 0:
-        # Existing positions found, place orders for existing positions
+        # Existing positions found, place orders for existing positions which are for the currently selected CE/PE only
         df_pos = df_pos[df_pos.tradingsymbol.str.endswith(('CE','PE'), na=False) & (df_pos['quantity'].abs() > 0)]
 
         if dict_nifty_ce["tradingsymbol"] in df_pos.tradingsymbol.values:
@@ -724,7 +735,7 @@ def place_NSE_option_orders_fixed(kiteuser):
             if opt.tradingsymbol==dict_nifty_ce["tradingsymbol"] or opt.tradingsymbol==dict_nifty_pe["tradingsymbol"]:
                 continue  # Already placed above
             else:
-                # Placing orders for other existing options
+                # Placing orders for other existing options which are not the current CE/PE selected
                 iLog(strMsgPrefix + f"Placing orders for existing option {opt.tradingsymbol} with last_price={opt.last_price}")
                 # Get last price of the option
                 if float(opt.last_price ) <= float(nifty_ltp1_lst[0]):
@@ -1088,7 +1099,7 @@ def get_positions(kiteuser,exchange='BOTH'):
                 df_pos["base_lot"] = df_pos["exchange"].str.strip().map({"NFO": nifty_opt_per_lot_qty , "BFO": sensex_opt_per_lot_qty})
                 df_pos["profit_target_amt"] = ((abs(df_pos["sell_quantity"] / df_pos["base_lot"]) * nifty_avg_margin_req_per_lot) * (kiteuser["profit_target_perc"] / 100))
                 # df_pos["profit_target_amt"] = (abs(df_pos.sell_quantity/50)*nifty_avg_margin_req_per_lot) * (kiteuser["profit_target_perc"]/100)    # used sell_quantity insted of quantity to captue net profit target
-                return df_pos[['tradingsymbol','instrument_token','quantity','sell_quantity','mtm','profit_target_amt','ltp','expiry','exchange','average_price','base_lot','last_price']]
+                return df_pos[['tradingsymbol','instrument_token','quantity','sell_quantity','mtm','profit_target_amt','ltp','expiry','exchange','average_price','base_lot','last_price','realised']]
 
 
             # for pos in dict_positions:
@@ -1157,8 +1168,8 @@ def place_NSE_call_spread_wrapper():
     df_nifty_opt['tradingsymbol'] = df_nifty_opt.index.str[4:]      # Create tradingsymbol column
 
 
-    df_nifty_opt_ce_long = df_nifty_opt[(df_nifty_opt.type=='CE') & (df_nifty_opt.last_price==df_nifty_opt[(df_nifty_opt.type=='CE') & (df_nifty_opt.last_price<=nifty_ce_long_price)].last_price.max())]
-    df_nifty_opt_ce_short = df_nifty_opt[(df_nifty_opt.type=='CE') & (df_nifty_opt.last_price==df_nifty_opt[(df_nifty_opt.type=='CE') & (df_nifty_opt.last_price<=nifty_ce_short_price)].last_price.max())]
+    df_nifty_opt_ce_long = df_nifty_opt[(df_nifty_opt.type=='CE') & (df_nifty_opt.last_price==df_nifty_opt[(df_nifty_opt.type=='CE') & (df_nifty_opt.last_price<=nifty_call_sprd_long_price)].last_price.max())]
+    df_nifty_opt_ce_short = df_nifty_opt[(df_nifty_opt.type=='CE') & (df_nifty_opt.last_price==df_nifty_opt[(df_nifty_opt.type=='CE') & (df_nifty_opt.last_price<=nifty_call_sprd_short_price)].last_price.max())]
     
     
     iLog(f"place_NSE_call_spread_wrapper(): Long Call selected is : {df_nifty_opt_ce_long.iloc[0,3]}, last_price = {df_nifty_opt_ce_long.iloc[0,1]}")
@@ -1318,7 +1329,6 @@ def get_pcr():
     pass
 
 
-
 def delete_old_log_files(log_dir="./log", days=30):
     """
     Deletes log files older than 'days' days from the specified log_dir.
@@ -1433,13 +1443,13 @@ def adjust_orders():
             print(f"{exchange}:{tradingsymbol}: LTP={ltp}, lowest_price={lowest_price}")
             
             if ltp<4:
-                iLog(strmsgSuffix + f"{tradingsymbol}: LTP {ltp} is less than 4. Cancelling all the sell orders...",True)
-                for idx, row in df_contract.iterrows():
-                    try:
-                        kite_obj.cancel_order(variety=kite_obj.VARIETY_REGULAR, order_id=row['order_id'])
-                        iLog(strmsgSuffix + f"{tradingsymbol}: Cancelled order {row['order_id']} as LTP {ltp} < 4")
-                    except Exception as e:
-                        iLog(strmsgSuffix + f"{tradingsymbol}: Failed to cancel order {row['order_id']}. {e}",True)
+                iLog(strmsgSuffix + f"{tradingsymbol}: LTP {ltp} is less than 4. Cancelling all the sell orders...Commented",True)
+                # for idx, row in df_contract.iterrows():
+                #     try:
+                #         kite_obj.cancel_order(variety=kite_obj.VARIETY_REGULAR, order_id=row['order_id'])
+                #         iLog(strmsgSuffix + f"{tradingsymbol}: Cancelled order {row['order_id']} as LTP {ltp} < 4")
+                #     except Exception as e:
+                #         iLog(strmsgSuffix + f"{tradingsymbol}: Failed to cancel order {row['order_id']}. {e}",True)
                 continue
             
             elif lowest_price > (ltp*5) :
@@ -1730,6 +1740,217 @@ def market_open_orders(kiteuser,nifty_change_points):
             pass    
 
 
+def on_connect(ws, response):
+    '''on connect callback'''
+    global flg_websocket_started
+    strMsgSuffix = "on_connect():"
+    iLog(strMsgSuffix + f" Subscribing to tokens: {lst_gamma_tokens}")
+    # Subscribe to the tokens
+    ws.subscribe(lst_gamma_tokens)
+    ws.set_mode(ws.MODE_FULL, lst_gamma_tokens)
+    flg_websocket_started = 1
+
+
+def on_ticks(ws, ticks):
+    '''on ticks callback'''
+    strMsgSuffix = "on_ticks():"
+    
+    if flg_websocket_started == 0:
+        iLog(strMsgSuffix + " Websocket not started yet. Ignoring ticks...")
+        return
+    
+    for t in ticks:
+        if t["instrument_token"] == SPOT_TOKEN:
+            latest_ticks["spot"] = t
+        elif t["instrument_token"] == gamma_atm_call_token:
+            latest_ticks["call"] = t
+        elif t["instrument_token"] == gamma_atm_put_token:
+            latest_ticks["put"] = t
+    
+    
+    # for tick in ticks:
+    #     # Process each tick
+    #     instrument_token = tick['instrument_token']
+    #     last_price = tick['last_price']
+    #     iLog(strMsgSuffix + f" Token: {instrument_token}, Last Price: {last_price}")
+
+    # with lock:
+    #     for t in ticks:
+    #         now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f")
+    #         for t in ticks:
+    #             tick_buffer.append({
+    #                 "timestamp": now,
+    #                 "token": t["instrument_token"],
+    #                 "ltp": t.get("last_price"),
+    #                 "volume": t.get("volume_traded"),
+    #                 "oi": t.get("oi")
+    #             })
+            # iLog(t)
+            # if t["instrument_token"] == SPOT_TOKEN:
+            #     latest_spot = t
+            # elif t["instrument_token"] == gamma_atm_call_token:
+            #     latest_call = t
+            # elif t["instrument_token"] == gamma_atm_put_token:
+            #     latest_put = t
+
+
+def start_websocket():
+    global kws
+    kws = KiteTicker(kite.api_key, kite.access_token)
+    kws.on_ticks = on_ticks
+    kws.on_connect = on_connect
+    iLog("Starting Websocket...",True)
+    kws.connect(threaded=True)
+
+
+def delta(samples, key):
+    return samples[-1][key] - samples[-2][key]
+
+
+def acceleration(samples, key):
+    d1 = samples[-1][key] - samples[-2][key]
+    d2 = samples[-2][key] - samples[-3][key]
+    return d1 - d2
+
+
+def gamma_entry(call_samples, put_samples, spot_samples):
+    strmsgSuffix = "gamma_entry():"
+    if len(call_samples) < 3 or len(put_samples) < 3 or len(spot_samples) < 2:
+        return None
+
+    spot_move = spot_samples[-1]["ltp"] - spot_samples[-2]["ltp"]
+
+    call_oi_d  = delta(call_samples, "oi")
+    call_vol_d = delta(call_samples, "volume")
+    call_px_d  = delta(call_samples, "ltp")
+    call_oi_a  = acceleration(call_samples, "oi")
+
+    iLog(strmsgSuffix + f" spot_move, call_px_d, call_oi_d, call_vol_d, call_oi_a = {spot_move}, {call_px_d}, {call_oi_d}, {call_vol_d}, {call_oi_a} ")
+
+
+    # ---- CALL GAMMA ----
+    if (
+        spot_move > 30 and
+        call_px_d > 0 and
+        call_oi_d > 50000 and
+        call_vol_d > 20000 and
+        call_oi_a > 0 and
+        put_oi_d < 20000
+    ):
+        return "CALL"
+
+    # ---- PUT GAMMA ----
+    put_oi_d  = delta(put_samples, "oi")
+    put_vol_d = delta(put_samples, "volume")
+    put_px_d  = delta(put_samples, "ltp")
+    put_oi_a  = acceleration(put_samples, "oi")
+
+
+    iLog(strmsgSuffix + f" spot_move, put_px_d, put_oi_d, put_vol_d, put_oi_a = {spot_move}, {put_px_d}, {put_oi_d}, {put_vol_d}, {put_oi_a}")
+    
+    if (
+        spot_move < -30 and
+        put_px_d > 0 and
+        put_oi_d > 50000 and
+        put_vol_d > 20000 and
+        put_oi_a > 0 and
+        call_oi_d < 20000
+    ):
+        return "PUT"
+
+    return None
+
+
+def gamma_exit(samples):
+    oi_d = delta(samples, "oi")
+    oi_a = acceleration(samples, "oi")
+    px_d = delta(samples, "ltp")
+
+    if oi_d < -30000:
+        return "OI_COLLAPSE"
+
+    if oi_a < 0:
+        return "HEDGE_EXHAUSTED"
+
+    if px_d <= 0:
+        return "PRICE_STALL"
+
+    return None
+
+def check_gamma_blast(nifty_sensex):
+    '''
+    Check for gamma blast conditions and place orders accordingly
+    '''
+    global trade_taken, trade_side,lst_gamma_tokens
+    
+      
+    strmsgSuffix = "check_gamma_blast():"
+    iLog(strmsgSuffix)
+
+    if flg_websocket_started == 0:
+        trade_taken = False
+        trade_side = None
+        iLog(strmsgSuffix + "Starting Gamma Blast Detection Websocket",True)
+        #Get Nifty/Sensex and ATM option tokens
+
+        if nifty_sensex == "NIFTY":
+            SPOT_TOKEN = 256265 # Nifty Spot token 
+            nifty_atm = round(int( kite.ltp(instruments)[instruments[0]]["last_price"] ),-2)
+            df_gamma_ce = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry==curr_expiry_date) & (df.strike==nifty_atm) & (df.instrument_type=='CE') ]
+            df_gamma_pe = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry==curr_expiry_date) & (df.strike==nifty_atm) & (df.instrument_type=='PE') ]
+        
+        else:
+            SPOT_TOKEN = 265 # Sensex Spot token
+            sensex_atm = round(int( kite.ltp(instruments)[instruments[2]]["last_price"] ),-2)
+            df_gamma_ce = df[ (df.segment=='BFO-OPT')  & (df.name=='SENSEX') & (df.expiry==curr_expiry_date_BFO) & (df.strike==sensex_atm) & (df.instrument_type=='CE') ]
+            df_gamma_pe = df[ (df.segment=='BFO-OPT')  & (df.name=='SENSEX') & (df.expiry==curr_expiry_date_BFO) & (df.strike==sensex_atm) & (df.instrument_type=='PE') ]
+            
+        
+        
+        gamma_atm_call_token = int(df_gamma_ce.iloc[0,0])
+        gamma_atm_put_token = int(df_gamma_pe.iloc[0,0])
+        lst_gamma_tokens = [SPOT_TOKEN, gamma_atm_call_token, gamma_atm_put_token]
+
+        # Start websocket for gamma blast detection
+        start_websocket()
+    else:
+        # Check for gamma blast detected and take trade if not already taken
+        if not all(latest_ticks.values()):
+            return
+            
+
+        # ---- APPEND DATA EVERY 10 SECONDS ----
+        spot_samples.append({"ltp": latest_ticks["spot"]["last_price"]})
+
+        call_samples.append({
+            "ltp": latest_ticks["call"]["last_price"],
+            "oi": latest_ticks["call"]["oi"],
+            "volume": latest_ticks["call"]["volume_traded"]
+        })
+
+        put_samples.append({
+            "ltp": latest_ticks["put"]["last_price"],
+            "oi": latest_ticks["put"]["oi"],
+            "volume": latest_ticks["put"]["volume_traded"]
+        })
+
+        if not trade_taken:
+            signal = gamma_entry(call_samples, put_samples, spot_samples)
+            iLog(strmsgSuffix + f"Gamma Entry Signal: {signal}")
+            if signal == "CALL":
+                iLog("Gamma Blast CALL detected : " + df_gamma_ce.iloc[0,2])
+                #buy_call()
+            elif signal == "PUT":
+                iLog("Gamma Blast PUT detected : " + df_gamma_pe.iloc[0,2])
+                # buy_put()
+
+        else:
+            exit_reason = gamma_exit(call_samples if trade_side == "CALL" else put_samples)
+            if exit_reason:
+                iLog(exit_reason)
+
+
+
 
 ######## Strategy 1: Sell both CE and PE @<=15
 # No SL, only Mean reversion(averaging) to be applied for leg with -ve MTM
@@ -1887,17 +2108,34 @@ nifty_fut_trade_chng_pts = float(cfg.get("info", "nifty_fut_trade_chng_pts"))  #
 nifty_fut_trade_entry_pts = int(cfg.get("info", "nifty_fut_trade_entry_pts"))  # for sell 300 , for buy 500
 nifty_fut_trade_exit_pts = int(cfg.get("info", "nifty_fut_trade_exit_pts"))  # 600
 
-mkt_opn_orders_enabled = int(cfg.get("info", "mkt_opn_orders_enabled"))  # 0/1
+mkt_opn_orders_enabled_global = int(cfg.get("info", "mkt_opn_orders_enabled_global"))  # 0/1
 mkt_opn_orders_gap_points = int(cfg.get("info", "mkt_opn_orders_gap_points"))  # 50 points
 # nifty_non_expiry_trade_days = cfg.get("info", "nifty_non_expiry_trade_days").split(",")
 
 
-nifty_ce_long_price = float(cfg.get("info", "nifty_ce_long_price")) #2.0
-nifty_ce_short_price = float(cfg.get("info", "nifty_ce_short_price")) #16.0
+nifty_call_sprd_long_price = float(cfg.get("info", "nifty_call_sprd_long_price")) #2.0
+nifty_call_sprd_short_price = float(cfg.get("info", "nifty_call_sprd_short_price")) #16.0
 
 # For call spread strategy
 df_nifty_opt_ce_long = None
 df_nifty_opt_ce_short = None
+
+# -- Gamma blast
+gamma_blast_enabled = int(cfg.get("info", "gamma_blast_enabled"))   # 0/1
+gamma_start_time = int(cfg.get("info", "gamma_start_time"))   # 1425
+
+SPOT_TOKEN = 0      # Nifty or Sensex spot token
+gamma_atm_call_token = 0
+gamma_atm_put_token = 0
+flg_websocket_started = 0
+flg_gamma_blast_detected = 0
+flg_gamma_blast_trade_taken = 0
+# lock = threading.Lock()
+spot_samples = deque(maxlen=5)
+call_samples = deque(maxlen=5)
+put_samples  = deque(maxlen=5)
+latest_ticks = {"spot": None,"call": None,"put": None}
+
 
 # Ravigupta code
 # import requests, json, pyotp
@@ -1952,10 +2190,10 @@ for section in cfg.sections():
         user['nifty_opt_initial_lot'] = int(cfg.get(section, "nifty_opt_initial_lot"))
         user['sensex_opt_initial_lot'] = int(cfg.get(section, "sensex_opt_initial_lot"))
         user['mkt_opn_orders_enabled'] = int(cfg.get(section, "mkt_opn_orders_enabled"))    # 0/1
-        user['mkt_opn_ord_qty_nifty_ce'] = int(cfg.get(section, "mkt_opn_ord_qty_nifty_ce")) 
-        user['mkt_opn_ord_qty_nifty_pe'] = int(cfg.get(section, "mkt_opn_ord_qty_nifty_pe"))
-        user['mkt_opn_ord_qty_nifty_ce2'] = int(cfg.get(section, "mkt_opn_ord_qty_nifty_ce2"))
-        user['mkt_opn_ord_qty_nifty_pe2'] = int(cfg.get(section, "mkt_opn_ord_qty_nifty_pe2"))
+        user['mkt_opn_orders_nifty_ce_lot'] = int(cfg.get(section, "mkt_opn_orders_nifty_ce_lot")) 
+        user['mkt_opn_orders_nifty_pe_lot'] = int(cfg.get(section, "mkt_opn_orders_nifty_pe_lot"))
+        user['mkt_opn_orders_nifty_ce2_lot'] = int(cfg.get(section, "mkt_opn_orders_nifty_ce2_lot"))
+        user['mkt_opn_orders_nifty_pe2_lot'] = int(cfg.get(section, "mkt_opn_orders_nifty_pe2_lot"))
         user['trade_futures'] = int(cfg.get(section, "trade_futures"))   # 0/1
 
 
@@ -1992,11 +2230,9 @@ for section in cfg.sections():
                 iLog(strmsgSuffix + f"[{user['userid'] }] Unable to login user. Pls check credentials. {e}",True)
 
 
-
 if len(kite_users)<1:
     iLog(strmsgSuffix + f"Unable to load or No users found in the .ini file",True)
     sys.exit(0)
-
 
 
 # Get current/next week expiry 
@@ -2056,7 +2292,12 @@ df_nifty_futs = df[(df.name == 'NIFTY') &  (df.instrument_type == 'FUT') & (df.s
 iLog (strmsgSuffix + f"Far month Nifty Future Expiry: {df_nifty_futs.iloc[2]['expiry']} and Tradingsymbol: {df_nifty_futs.iloc[2]['tradingsymbol']}",True)
 
 
-df = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry==curr_expiry_date) ]
+if curr_expiry_date == datetime.date.today():
+    iLog (strmsgSuffix + f"Today is Nifty Expiry Day: {curr_expiry_date}. Using next week expiry date({next_expiry_date}) contracts for options.",True)
+    df = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry==next_expiry_date) ]
+else:
+    df = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry==curr_expiry_date) ]
+
 df_BFO = df_BFO[ (df_BFO.segment=='BFO-OPT')  & (df_BFO.name=='SENSEX') & (df_BFO.expiry==curr_expiry_date_BFO) ]  
 
 
@@ -2130,6 +2371,8 @@ for name, value in list(global_vars.items()):
 # # book_profit_PERC(kite_users[0],perc=10)
 # adjust_orders()
 # buy_sell_futures()
+
+
 # print("Test Complete")
 # sys.exit(0)
 ################# Test Area End #########################
@@ -2138,7 +2381,8 @@ for name, value in list(global_vars.items()):
 ########################################################
 # Code block to place orders at immediate market opening
 ########################################################
-if mkt_opn_orders_enabled :
+if mkt_opn_orders_enabled_global==1:
+    iLog(strmsgSuffix + "Placing Market Open Orders as per settings.",True)
     #Get Nifty LTP and change points from previous day close
     nifty_ltp, nifty_change_points = get_nifty_price_change()
 
@@ -2159,6 +2403,7 @@ if mkt_opn_orders_enabled :
 cur_HHMM = int(datetime.datetime.now().strftime("%H%M"))
 last_stratgy1_triggered = last_stratgy2_triggered = cur_HHMM
 
+nxt_1min = time.time() + 60
 nxt_2min = time.time() + (2 * 60) 
 nxt_5min = time.time() + (5 * 60)
 nxt_1hr = time.time() + (60 * 60)
@@ -2217,12 +2462,18 @@ while cur_HHMM > 913 and cur_HHMM < 1531:
 
     
 
-
-    # Get the realtime config information every 2 mins
-    if time.time()>nxt_2min: 
-        nxt_2min = time.time() + (2 * 60)
-        iLog(strmsgSuffix + "In 2 mins block")
+    # Get the realtime config information every min
+    if time.time()>nxt_1min: 
+        nxt_1min = time.time() + 60
+        iLog(strmsgSuffix + "In 1 mins block")
         get_realtime_config()
+    
+
+    # # Get the realtime config information every 2 mins
+    # if time.time()>nxt_2min: 
+    #     nxt_2min = time.time() + (2 * 60)
+    #     iLog(strmsgSuffix + "In 2 mins block")
+    #     get_realtime_config()
 
 
     # Print MTM for each user every 5 mins
@@ -2234,7 +2485,7 @@ while cur_HHMM > 913 and cur_HHMM < 1531:
             df_pos = get_positions(kiteuser)
             iLog( f"[{kiteuser['userid']}]| mtm = {round(sum(df_pos.mtm),2)} net_position = {sum(abs(df_pos.quantity))}",sendTeleMsg=True) 
 
-    # Adjust options orders on expiry of nifty and sensex
+    # Adjust options orders on expiry of nifty and sensex uptill 1:30 PM
     if time.time()>nxt_1hr:
         nxt_1hr = time.time() + (60 * 60)
         iLog(strmsgSuffix + "In 1 hr block")
@@ -2245,13 +2496,22 @@ while cur_HHMM > 913 and cur_HHMM < 1531:
     time.sleep(interval_seconds)   # Process the loop after every n seconds
     cur_HHMM = int(datetime.datetime.now().strftime("%H%M"))
 
+    # Detect Gamma Blast on Nifty Expiry
+    if curr_expiry_date == datetime.date.today() and gamma_blast_enabled == 1 and cur_HHMM >= gamma_start_time:
+        check_gamma_blast("NIFTY")
+
+    # Detect Gamma Blast on Sensex Expiry
+    if curr_expiry_date_BFO == datetime.date.today() and gamma_blast_enabled == 1 and cur_HHMM >= gamma_start_time:
+        check_gamma_blast("SENSEX")
+
     # End of While loop .. algo activities
 
 
+#----------------------------------------------------------------------------------------
 # Print final MTM and Positions for each user
 for kiteuser in kite_users:
     df_pos = get_positions(kiteuser)
-    iLog(f"[{kiteuser['userid']}]| Total MTM: {round(sum(df_pos.mtm),2)} Todays P\\L: {round(df_pos.loc[df_pos['quantity'] == 0, 'mtm'].sum(),2)} \nPositions:\n {df_pos[['tradingsymbol', 'quantity', 'mtm']]}",True,True)
+    iLog(f"[{kiteuser['userid']}]| Total MTM: {round(sum(df_pos.mtm),2)} Todays P\\L: {round(df_pos.loc[df_pos['quantity'] == 0, 'mtm'].sum(),2)} Realised: {round(sum(df_pos.realised),2)} \nPositions:\n {df_pos[['tradingsymbol', 'quantity', 'mtm']]}",True,True)
 
 if dow==delete_old_log_files_dow:  # Monday
     delete_old_log_files(log_dir="./log", days=delete_old_log_files_days)  # Delete old log files every monday for the last 30 days
