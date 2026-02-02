@@ -1078,7 +1078,7 @@ def get_positions(kiteuser,exchange='BOTH'):
         # print(f"dict_positions:\n {dict_positions}")
         if len(dict_positions)>0:
 
-            df_pos = pd.DataFrame(dict_positions)[['tradingsymbol', 'exchange', 'instrument_token','quantity','sell_quantity','sell_value','buy_value','last_price','multiplier','average_price']]
+            df_pos = pd.DataFrame(dict_positions)[['tradingsymbol', 'exchange', 'instrument_token','quantity','sell_quantity','sell_value','buy_value','last_price','multiplier','average_price','realised']]
 
             if exchange != 'BOTH':
                 df_pos = df_pos[df_pos.exchange==exchange]
@@ -1881,7 +1881,7 @@ def check_gamma_blast(nifty_sensex):
     '''
     Check for gamma blast conditions and place orders accordingly
     '''
-    global trade_taken, trade_side,lst_gamma_tokens
+    global trade_taken, trade_side,lst_gamma_tokens, SPOT_TOKEN, gamma_atm_call_token, gamma_atm_put_token, spot_samples, call_samples, put_samples
     
       
     strmsgSuffix = "check_gamma_blast():"
@@ -2497,7 +2497,8 @@ while cur_HHMM > 913 and cur_HHMM < 1531:
     cur_HHMM = int(datetime.datetime.now().strftime("%H%M"))
 
     # Detect Gamma Blast on Nifty Expiry
-    if curr_expiry_date == datetime.date.today() and gamma_blast_enabled == 1 and cur_HHMM >= gamma_start_time:
+    if gamma_blast_enabled == 1 and cur_HHMM >= gamma_start_time:
+    # if curr_expiry_date == datetime.date.today() and gamma_blast_enabled == 1 and cur_HHMM >= gamma_start_time:
         check_gamma_blast("NIFTY")
 
     # Detect Gamma Blast on Sensex Expiry
