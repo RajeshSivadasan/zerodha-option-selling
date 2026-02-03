@@ -1825,7 +1825,7 @@ def gamma_entry(call_samples, put_samples, spot_samples):
     call_px_d  = delta(call_samples, "ltp")
     call_oi_a  = acceleration(call_samples, "oi")
 
-    iLog(strmsgSuffix + f" spot_move, call_px_d, call_oi_d, call_vol_d, call_oi_a = {spot_move}, {call_px_d}, {call_oi_d}, {call_vol_d}, {call_oi_a} ")
+    iLog(strmsgSuffix + f" spot_move, call_px_d, call_oi_d, call_vol_d, call_oi_a, {spot_move}, {call_px_d}, {call_oi_d}, {call_vol_d}, {call_oi_a} ")
 
 
     # ---- CALL GAMMA ----
@@ -1846,7 +1846,7 @@ def gamma_entry(call_samples, put_samples, spot_samples):
     put_oi_a  = acceleration(put_samples, "oi")
 
 
-    iLog(strmsgSuffix + f" spot_move, put_px_d, put_oi_d, put_vol_d, put_oi_a = {spot_move}, {put_px_d}, {put_oi_d}, {put_vol_d}, {put_oi_a}")
+    iLog(strmsgSuffix + f" spot_move, put_px_d, put_oi_d, put_vol_d, put_oi_a, {spot_move}, {put_px_d}, {put_oi_d}, {put_vol_d}, {put_oi_a}")
     
     if (
         spot_move < -30 and
@@ -1896,14 +1896,14 @@ def check_gamma_blast(nifty_sensex):
         if nifty_sensex == "NIFTY":
             SPOT_TOKEN = 256265 # Nifty Spot token 
             nifty_atm = round(int( kite.ltp(instruments)[instruments[0]]["last_price"] ),-2)
-            df_gamma_ce = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry==curr_expiry_date) & (df.strike==nifty_atm) & (df.instrument_type=='CE') ]
-            df_gamma_pe = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry==curr_expiry_date) & (df.strike==nifty_atm) & (df.instrument_type=='PE') ]
+            df_gamma_ce = df_gamma[ (df_gamma.strike==nifty_atm) & (df_gamma.instrument_type=='CE') ]
+            df_gamma_pe = df_gamma[ (df_gamma.strike==nifty_atm) & (df_gamma.instrument_type=='PE') ]
         
         else:
             SPOT_TOKEN = 265 # Sensex Spot token
             sensex_atm = round(int( kite.ltp(instruments)[instruments[2]]["last_price"] ),-2)
-            df_gamma_ce = df[ (df.segment=='BFO-OPT')  & (df.name=='SENSEX') & (df.expiry==curr_expiry_date_BFO) & (df.strike==sensex_atm) & (df.instrument_type=='CE') ]
-            df_gamma_pe = df[ (df.segment=='BFO-OPT')  & (df.name=='SENSEX') & (df.expiry==curr_expiry_date_BFO) & (df.strike==sensex_atm) & (df.instrument_type=='PE') ]
+            df_gamma_ce = df_BFO[ (df_BFO.strike==sensex_atm) & (df_BFO.instrument_type=='CE') ]
+            df_gamma_pe = df_BFO[ (df_BFO.strike==sensex_atm) & (df_BFO.instrument_type=='PE') ]
             
         
         
@@ -2295,6 +2295,7 @@ iLog (strmsgSuffix + f"Far month Nifty Future Expiry: {df_nifty_futs.iloc[2]['ex
 if curr_expiry_date == datetime.date.today():
     iLog (strmsgSuffix + f"Today is Nifty Expiry Day: {curr_expiry_date}. Using next week expiry date({next_expiry_date}) contracts for options.",True)
     df = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry==next_expiry_date) ]
+    df_gamma = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry==curr_expiry_date) ]
 else:
     df = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry==curr_expiry_date) ]
 
@@ -2338,8 +2339,8 @@ iLog(strmsgSuffix + f"Nifty ATM : {nifty_atm} Sensex ATM : {sensex_atm} India VI
 
 # Prepare the list of option stikes for entry 
 #--------------------------------------------
-lst_nifty_opt = df[((df.strike>=nifty_atm-1500) & (df.strike<=nifty_atm+1500)) ].tradingsymbol.apply(lambda x:'NFO:'+x).tolist()
-lst_sensex_opt = df_BFO[ ((df_BFO.strike>=sensex_atm-3000) & (df_BFO.strike<=sensex_atm+3000)) ].tradingsymbol.apply(lambda x:'BFO:'+x).tolist()
+lst_nifty_opt = df[((df.strike>=nifty_atm-2000) & (df.strike<=nifty_atm+2000)) ].tradingsymbol.apply(lambda x:'NFO:'+x).tolist()
+lst_sensex_opt = df_BFO[ ((df_BFO.strike>=sensex_atm-4000) & (df_BFO.strike<=sensex_atm+4000)) ].tradingsymbol.apply(lambda x:'BFO:'+x).tolist()
 
 
 if not lst_nifty_opt and str(dow) in nifty_trade_days:
