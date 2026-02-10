@@ -24,7 +24,7 @@
 #TODO book_profit_PERC to be revisited for Buy
 #TODO Bear Call Spread implementation 
 
-version = "1.5.4.9w"
+version = "1.5.4.10w"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -72,7 +72,9 @@ import csv
 LOGINURL = "https://kite.zerodha.com/api/login"
 TWOFAURL = "https://kite.zerodha.com/api/twofa"
 
-def Zerodha(user_id, password, totp, api_key, secret, tokpath):
+def login_zerodha(user_id, password, totp, api_key, secret, tokpath):
+
+    
     try:
         session = requests.Session()
         session_post = session.post(LOGINURL, data={
@@ -87,6 +89,7 @@ def Zerodha(user_id, password, totp, api_key, secret, tokpath):
             # iLog(f"{request_id=}")
         else:
             raise ValueError("Request id is not found")
+        
     except ValueError as ve:
         iLog(f"ValueError: {ve}")
         sys.exit(1)  # Exit with a non-zero status code to indicate an error
@@ -125,7 +128,7 @@ def Zerodha(user_id, password, totp, api_key, secret, tokpath):
             request_token = split_url[1].split("&")[0]
             # iLog(f"{request_token=}")
         else:
-            raise ValueError("Request token not found in the URL")
+            raise ValueError("Request token not found in the URL. Check if the user needs to be authorized manually in the browser using the URL: https://kite.trade/connect/login?api_key=your_api_key")
 
     except requests.RequestException as re:
         # Handle network-related errors, including HTTP errors
@@ -1086,7 +1089,7 @@ def get_positions(kiteuser,exchange='BOTH'):
 
             # Get only the options and not equity or other instruments
             if df_pos.empty:
-                return pd.DataFrame([[0,0,'NoPositionFound']],columns=['quantity','mtm','tradingsymbol']) 
+                return pd.DataFrame([[0,0,'NoPositionFound',0]],columns=['quantity','mtm','tradingsymbol','realised']) 
             else:
                 # Get latest ltp
                 # df_pos["ltp"]=[val['last_price'] for keys, val in kite.ltp(df_pos.instrument_token).items()]
@@ -1111,11 +1114,11 @@ def get_positions(kiteuser,exchange='BOTH'):
             # return pd.DataFrame([[mtm,qty]],columns = ['m2m', 'quantity'])
         else:
             # Return zero as quantity if there are no position
-            return pd.DataFrame([[0,0,'NoPositionFound']],columns=['quantity','mtm','tradingsymbol']) 
+            return pd.DataFrame([[0,0,'NoPositionFound',0]],columns=['quantity','mtm','tradingsymbol','realised']) 
 
     except Exception as ex:
         iLog(f"[{kiteuser['userid']}]| Unable to fetch positions dataframe. Error : {ex}")
-        return pd.DataFrame([[-1,0,'Error']],columns=['quantity','mtm','tradingsymbol'])   # Return empty dataframe
+        return pd.DataFrame([[-1,0,'Error',0]],columns=['quantity','mtm','tradingsymbol','realised'])   # Return empty dataframe
 
 
 def strategy1():
@@ -1155,6 +1158,7 @@ def strategy1():
 
 # Check if we need to set SL for this strategy
 def place_NSE_call_spread_wrapper():
+    # Day of activation taken care in the main loop
 
     global df_nifty_opt_ce_long, df_nifty_opt_ce_short
 
@@ -1877,6 +1881,7 @@ def gamma_exit(samples):
 
     return None
 
+
 def check_gamma_blast(nifty_sensex):
     '''
     Check for gamma blast conditions and place orders accordingly
@@ -2117,6 +2122,7 @@ nifty_call_sprd_long_price = float(cfg.get("info", "nifty_call_sprd_long_price")
 nifty_call_sprd_short_price = float(cfg.get("info", "nifty_call_sprd_short_price")) #16.0
 
 # For call spread strategy
+nifty_call_sprd_dow = cfg.get("info", "nifty_call_sprd_dow").split(",")
 df_nifty_opt_ce_long = None
 df_nifty_opt_ce_short = None
 
@@ -2202,7 +2208,7 @@ for section in cfg.sections():
             
             try:
 
-                kite = Zerodha(user['userid'] , user['password'], user['totp_key'], user['api_key'], user['api_secret'], "tokpath.txt")
+                kite = login_zerodha(user['userid'] , user['password'], user['totp_key'], user['api_key'], user['api_secret'], "tokpath.txt")
 
                 iLog(strmsgSuffix + f"Root User {user['userid']} Logged in successfuly.",True)
 
@@ -2219,7 +2225,7 @@ for section in cfg.sections():
         elif  cfg.get(section, "active")=='Y':
 
             try:
-                user["kite_object"] = Zerodha(user['userid'] , user['password'], user['totp_key'], user['api_key'], user['api_secret'], "tokpath.txt")
+                user["kite_object"] = login_zerodha(user['userid'] , user['password'], user['totp_key'], user['api_key'], user['api_secret'], "tokpath.txt")
                 user["partial_profit_booked_flg"]=0    # Initialise partial profit booking flag; Set this to 1 if partial profit booking is done.
 
                 kite_users.append(user)
@@ -2291,11 +2297,11 @@ df_nifty_futs = df[(df.name == 'NIFTY') &  (df.instrument_type == 'FUT') & (df.s
 
 iLog (strmsgSuffix + f"Far month Nifty Future Expiry: {df_nifty_futs.iloc[2]['expiry']} and Tradingsymbol: {df_nifty_futs.iloc[2]['tradingsymbol']}",True)
 
+df_gamma = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry==curr_expiry_date) ]
 
 if curr_expiry_date == datetime.date.today():
     iLog (strmsgSuffix + f"Today is Nifty Expiry Day: {curr_expiry_date}. Using next week expiry date({next_expiry_date}) contracts for options.",True)
     df = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry==next_expiry_date) ]
-    df_gamma = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry==curr_expiry_date) ]
 else:
     df = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry==curr_expiry_date) ]
 
@@ -2423,7 +2429,7 @@ while cur_HHMM > 913 and cur_HHMM < 1531:
         strategy1()
         last_stratgy1_triggered = cur_HHMM
 
-    if str(dow) == 1 and stratgy2_entry_time==cur_HHMM and last_stratgy2_triggered != cur_HHMM:
+    if str(dow) in nifty_call_sprd_dow and stratgy2_entry_time==cur_HHMM and last_stratgy2_triggered != cur_HHMM:
         iLog(strmsgSuffix + f"Triggering Strategy2 - Bull Call Spread",True,True)
         place_NSE_call_spread_wrapper()
         last_stratgy2_triggered = cur_HHMM
@@ -2484,7 +2490,7 @@ while cur_HHMM > 913 and cur_HHMM < 1531:
         
         for kiteuser in kite_users:
             df_pos = get_positions(kiteuser)
-            iLog( f"[{kiteuser['userid']}]| mtm = {round(sum(df_pos.mtm),2)} net_position = {sum(abs(df_pos.quantity))}",sendTeleMsg=True) 
+            iLog( f"[{kiteuser['userid']}]| mtm = {round(sum(df_pos.mtm),2)} Realised = {round(sum(df_pos.realised),2)} net_position = {sum(abs(df_pos.quantity))}",sendTeleMsg=True) 
 
     # Adjust options orders on expiry of nifty and sensex uptill 1:30 PM
     if time.time()>nxt_1hr:
