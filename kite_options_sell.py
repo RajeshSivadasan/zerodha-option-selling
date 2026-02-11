@@ -24,7 +24,7 @@
 #TODO book_profit_PERC to be revisited for Buy
 #TODO Bear Call Spread implementation 
 
-version = "1.5.4.10w"
+version = "1.5.4.11w"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -1818,7 +1818,7 @@ def acceleration(samples, key):
 
 
 def gamma_entry(call_samples, put_samples, spot_samples):
-    strmsgSuffix = "gamma_entry():"
+    strmsgSuffix = "[ROOT99]| gamma_entry():"
     if len(call_samples) < 3 or len(put_samples) < 3 or len(spot_samples) < 2:
         return None
 
@@ -1889,7 +1889,7 @@ def check_gamma_blast(nifty_sensex):
     global trade_taken, trade_side,lst_gamma_tokens, SPOT_TOKEN, gamma_atm_call_token, gamma_atm_put_token, spot_samples, call_samples, put_samples
     
       
-    strmsgSuffix = "check_gamma_blast():"
+    strmsgSuffix = "[ROOT99]| check_gamma_blast():"
     iLog(strmsgSuffix)
 
     if flg_websocket_started == 0:
@@ -2130,6 +2130,8 @@ df_nifty_opt_ce_short = None
 gamma_blast_enabled = int(cfg.get("info", "gamma_blast_enabled"))   # 0/1
 gamma_start_time = int(cfg.get("info", "gamma_start_time"))   # 1425
 
+
+
 SPOT_TOKEN = 0      # Nifty or Sensex spot token
 gamma_atm_call_token = 0
 gamma_atm_put_token = 0
@@ -2274,6 +2276,17 @@ lst_ord_lvl_reg =  eval(cfg.get("info", "ord_sizing_lvls_reg"))[dow]
 lst_ord_lvl_mr =  eval(cfg.get("info", "ord_sizing_lvls_mr"))[dow]
 lst_qty_multiplier_reg = eval(cfg.get("info", "qty_multiplier_per_lvls_reg"))[dow]
 lst_qty_multiplier_mr = eval(cfg.get("info", "qty_multiplier_per_lvls_mr"))[dow]
+
+
+flg_gamma_blast_nifty = 0
+flg_gamma_blast_sensex = 0
+
+# Enable gamma blast for nifty daily except for sensex expiry day
+if gamma_blast_enabled:
+    flg_gamma_blast_nifty = 1
+    if  curr_expiry_date_BFO == datetime.date.today():
+        flg_gamma_blast_sensex = 1
+        flg_gamma_blast_nifty = 0
 
 
 # iLog(f"dow={dow} lst_ord_lvl_reg={lst_ord_lvl_reg} lst_ord_lvl_mr={lst_ord_lvl_mr} lst_qty_multiplier_reg={lst_qty_multiplier_reg} lst_qty_multiplier_mr={lst_qty_multiplier_mr}")
@@ -2504,12 +2517,12 @@ while cur_HHMM > 913 and cur_HHMM < 1531:
     cur_HHMM = int(datetime.datetime.now().strftime("%H%M"))
 
     # Detect Gamma Blast on Nifty Expiry
-    if gamma_blast_enabled == 1 and cur_HHMM >= gamma_start_time:
+    if flg_gamma_blast_nifty  and cur_HHMM >= gamma_start_time:
     # if curr_expiry_date == datetime.date.today() and gamma_blast_enabled == 1 and cur_HHMM >= gamma_start_time:
         check_gamma_blast("NIFTY")
 
     # Detect Gamma Blast on Sensex Expiry
-    if curr_expiry_date_BFO == datetime.date.today() and gamma_blast_enabled == 1 and cur_HHMM >= gamma_start_time:
+    if flg_gamma_blast_sensex and cur_HHMM >= gamma_start_time:
         check_gamma_blast("SENSEX")
 
     # End of While loop .. algo activities
