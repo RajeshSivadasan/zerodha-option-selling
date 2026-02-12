@@ -1829,6 +1829,8 @@ def gamma_entry(call_samples, put_samples, spot_samples):
     call_px_d  = delta(call_samples, "ltp")
     call_oi_a  = acceleration(call_samples, "oi")
 
+    put_oi_d  = delta(put_samples, "oi")
+
     iLog(strmsgSuffix + f" spot_move, call_px_d, call_oi_d, call_vol_d, call_oi_a, {spot_move}, {call_px_d}, {call_oi_d}, {call_vol_d}, {call_oi_a} ")
 
 
@@ -1843,8 +1845,9 @@ def gamma_entry(call_samples, put_samples, spot_samples):
     ):
         return "CALL"
 
+
     # ---- PUT GAMMA ----
-    put_oi_d  = delta(put_samples, "oi")
+    
     put_vol_d = delta(put_samples, "volume")
     put_px_d  = delta(put_samples, "ltp")
     put_oi_a  = acceleration(put_samples, "oi")
