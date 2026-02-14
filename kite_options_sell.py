@@ -1958,6 +1958,60 @@ def check_gamma_blast(nifty_sensex):
                 iLog(exit_reason)
 
 
+def expiry_spike_strategy(nifty_sensex):
+    '''
+    Strategy to catch the expiry day spike in Nifty/Sensex options after 2.30 PM on expiry day and place orders accordingly
+    Short option call and put which are below Rs 5  at 25, 40 and 60 points   
+    '''
+    strMsgSuffix = f"[ROOT99]| expiry_spike_strategy():"
+    iLog(strMsgSuffix ) 
+    
+    
+    if nifty_sensex == "NIFTY":
+        dict_opt_ltp = kite.ltp(lst_nifty_opt)
+        exchange = "NFO"
+        ltp = 5
+        qty = nifty_opt_per_lot_qty
+        ltp1 = 30.0
+        ltp2 = 60.0
+        ltp3 = 90.0
+    else:
+        dict_opt_ltp = kite.ltp(lst_sensex_opt)
+        exchange = "BFO"
+        ltp = 10
+        qty = sensex_opt_per_lot_qty
+        ltp1 = 70.0
+        ltp2 = 150.0
+        ltp3 = 200.0
+        
+    qty1 = qty*2
+    qty2 = qty*3
+    qty3 = qty*4
+
+
+    df_opt = pd.DataFrame.from_dict(dict_opt_ltp,orient='index')
+
+    # Filter options which are below Rs 5 and get the one with the highest LTP among them for CE and PE separately
+    df_opt_ce = df_opt[(df_opt.type=='CE') & (df_opt.last_price==df_opt[(df_opt.type=='CE') & (df_opt.last_price<=ltp)].last_price.max())]
+    df_opt_pe = df_opt[(df_opt.type=='PE') & (df_opt.last_price==df_opt[(df_opt.type=='PE') & (df_opt.last_price<=ltp)].last_price.max())]
+    
+    iLog(strMsgSuffix + f"Options filtered for expiry spike strategy: CE - {df_opt_ce}, PE - {df_opt_pe}")
+
+    for kiteuser in kite_users:
+        if kiteuser['enable_expiry_spike_strategy']==1:
+            iLog(strMsgSuffix + f"Placing Expiry Spike Strategy orders for user {kiteuser['userid']}")
+            # Place orders for the selected options
+            if not df_opt_ce.empty:
+                place_order(kiteuser, df_opt_ce.iloc[0].name, qty1, ltp1, exchange=exchange)
+                place_order(kiteuser, df_opt_ce.iloc[0].name, qty2, ltp2, exchange=exchange)
+                place_order(kiteuser, df_opt_ce.iloc[0].name, qty3, ltp3, exchange=exchange)
+
+            if not df_opt_pe.empty:
+                place_order(kiteuser, df_opt_pe.iloc[0].name, qty1, ltp1, exchange=exchange)
+                place_order(kiteuser, df_opt_pe.iloc[0].name, qty2, ltp2, exchange=exchange)
+                place_order(kiteuser, df_opt_pe.iloc[0].name, qty3, ltp3, exchange=exchange)
+  
+
 
 
 ######## Strategy 1: Sell both CE and PE @<=15
@@ -2133,7 +2187,7 @@ df_nifty_opt_ce_short = None
 gamma_blast_enabled = int(cfg.get("info", "gamma_blast_enabled"))   # 0/1
 gamma_start_time = int(cfg.get("info", "gamma_start_time"))   # 1425
 
-
+expiry_spike_strategy_enabled = int(cfg.get("info", "expiry_spike_strategy_enabled"))   # 0/1
 
 SPOT_TOKEN = 0      # Nifty or Sensex spot token
 gamma_atm_call_token = 0
@@ -2206,7 +2260,8 @@ for section in cfg.sections():
         user['mkt_opn_orders_nifty_ce2_lot'] = int(cfg.get(section, "mkt_opn_orders_nifty_ce2_lot"))
         user['mkt_opn_orders_nifty_pe2_lot'] = int(cfg.get(section, "mkt_opn_orders_nifty_pe2_lot"))
         user['trade_futures'] = int(cfg.get(section, "trade_futures"))   # 0/1
-
+        user['nifty_call_sprd_enabled'] = int(cfg.get(section, "nifty_call_sprd_enabled"))   # 0/1
+        user['expiry_spike_strategy_enabled'] = int(cfg.get(section, "expiry_spike_strategy_enabled"))   # 0/1
 
         if  cfg.get(section, "root") == 'Y':
             # This part takes care of creating the root kite object which has the API access enabled
@@ -2451,6 +2506,17 @@ while cur_HHMM > 913 and cur_HHMM < 1531:
         last_stratgy2_triggered = cur_HHMM
     
     
+    if expiry_spike_strategy_enabled and (curr_expiry_date == datetime.date.today() or curr_expiry_date_BFO == datetime.date.today()) and cur_HHMM==1420:
+        expiry_spike_strategy_enabled = 0   # To ensure that this strategy runs only once in the day at 2:20 PM on expiry day 
+        if curr_expiry_date == datetime.date.today():
+            iLog(strmsgSuffix + f"Today is Nifty Expiry. Running Expiry Spike Strategy for Nifty.",True,True)
+            expiry_spike_strategy("NIFTY")
+        elif curr_expiry_date_BFO == datetime.date.today():
+            iLog(strmsgSuffix + f"Today is Sensex Expiry. Running Expiry Spike Strategy for Sensex.",True,True) 
+            expiry_spike_strategy("SENSEX")
+        
+          
+
     # Run EOD profit booking / Squareoff
     if eod_process_time==cur_HHMM:
         if book_profit_eod_processed == 0 :
@@ -2527,6 +2593,9 @@ while cur_HHMM > 913 and cur_HHMM < 1531:
     # Detect Gamma Blast on Sensex Expiry
     if flg_gamma_blast_sensex and cur_HHMM >= gamma_start_time:
         check_gamma_blast("SENSEX")
+
+
+
 
     # End of While loop .. algo activities
 
