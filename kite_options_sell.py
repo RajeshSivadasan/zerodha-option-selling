@@ -24,7 +24,7 @@
 #TODO book_profit_PERC to be revisited for Buy
 #TODO Bear Call Spread implementation 
 
-version = "1.5.4.11w"
+version = "1.5.4.12w"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -193,14 +193,17 @@ def iLog(strMsg,sendTeleMsg=False,publishToChannel=False):
 def get_pivot_points(instrument_token):
     ''' Returns Pivot points dictionary for a given instrument token using previous day values
     '''
-    from_date = datetime.date.today()-datetime.timedelta(days=5)
-    to_date = datetime.date.today()-datetime.timedelta(days=1)
+    # from_date = datetime.date.today()-datetime.timedelta(days=5)
+    # to_date = datetime.date.today()-datetime.timedelta(days=1)
     try:
         # Return last row of the dataframe as dictionary
-        kite_temp = kite_users[0]["kite_object"]
+        # kite_temp = kite_users[0]["kite_object"]
+
         # Historical data can be fetched using KiteExt only if needed
-        dict_ohlc =  pd.DataFrame(kite_temp.historical_data(instrument_token,from_date,to_date,'day')).iloc[-1].to_dict()
+        # dict_ohlc =  pd.DataFrame(kite_temp.historical_data(instrument_token,from_date,to_date,'day')).iloc[-1].to_dict()
         # dict_ohlc =  pd.DataFrame(kite.historical_data(instrument_token,from_date,to_date,'day')).iloc[-1].to_dict()
+
+        dict_ohlc =  kite.quote(instrument_token)[instrument_token]['ohlc']
 
         # Calculate Pivot Points and update the dictionary
         last_high = dict_ohlc["high"]
@@ -254,7 +257,7 @@ def get_options(instrument_token=None):
     # print(df_nifty_opt)
 
     if instrument_token is None:
-        nifty_ce_max_price_limit=15.0
+        nifty_ce_max_price_limit=30.0
         nifty_pe_max_price_limit=10.0
         # Check if we can use Dask to parallelize the operations
         # If no instrument token passed then get default options for both CE and PE
@@ -262,8 +265,8 @@ def get_options(instrument_token=None):
         df_nifty_opt_ce = df_nifty_opt[(df_nifty_opt.type=='CE') & (df_nifty_opt.last_price==df_nifty_opt[(df_nifty_opt.type=='CE') & (df_nifty_opt.last_price<=nifty_ce_max_price_limit)].last_price.max())]
         df_nifty_opt_pe = df_nifty_opt[(df_nifty_opt.type=='PE') & (df_nifty_opt.last_price==df_nifty_opt[(df_nifty_opt.type=='PE') & (df_nifty_opt.last_price<=nifty_pe_max_price_limit)].last_price.max())]
     
-        iLog(f"get_options(): Call selected is : {df_nifty_opt_ce.iloc[0,3]}, last_price = {df_nifty_opt_ce.iloc[0,1]}")
-        iLog(f"get_options(): Put  selected is : {df_nifty_opt_pe.iloc[0,3]}, last_price = {df_nifty_opt_pe.iloc[0,1]}")
+        iLog(f"get_options(): Call selected is : {df_nifty_opt_ce.iloc[0,3]}({df_nifty_opt_ce.iloc[0,0]}) , last_price = {df_nifty_opt_ce.iloc[0,1]}")
+        iLog(f"get_options(): Put  selected is : {df_nifty_opt_pe.iloc[0,3]}({df_nifty_opt_pe.iloc[0,0]}) , last_price = {df_nifty_opt_pe.iloc[0,1]}")
 
         # commented due to Futurewarning:Series.__getitem__ treating keys as positions is deprecated
         # iLog(f"get_options(): Call selected is : {df_nifty_opt_ce.tradingsymbol[-1]}({df_nifty_opt_ce.instrument_token[-1]}) last_price = {df_nifty_opt_ce.last_price[-1]}")
@@ -350,15 +353,30 @@ def get_options_NSE(risk_profile):
 
     # print("df_nifty_opt:=\n{df_nifty_opt}")
 
-    nifty_ce_max_price_limit,nifty_pe_max_price_limit,_,_,_,_,_= get_nifty_ltp_values(risk_profile)
+    nifty_strike_selection_cap,_,_,_,_,_= get_nifty_ltp_values(risk_profile)
+    # Map selection cap values for clarity
+    ce_cap_price = float(nifty_strike_selection_cap[0])
+    # ce_cap_qty = int(nifty_strike_selection_cap[1])
+    pe_cap_price = float(nifty_strike_selection_cap[2])
+    # pe_cap_qty = int(nifty_strike_selection_cap[3])
 
-    iLog(f"get_options_NSE(): risk_profile={risk_profile}, nifty_ce_max_price_limit={nifty_ce_max_price_limit}, nifty_pe_max_price_limit={nifty_pe_max_price_limit}")
+    iLog(f"get_options_NSE(): risk_profile={risk_profile}, nifty_strike_selection_cap={nifty_strike_selection_cap}")
 
     # Check if we can use Dask to parallelize the operations
     # If no instrument token passed then get default options for both CE and PE
     # Get the CE/PE instrument data(instrument_token,last_price,type,symbol) where last_price is maximum but less than equal to option max price limit (e.g <=200)
-    df_nifty_opt_ce = df_nifty_opt[(df_nifty_opt.type=='CE') & (df_nifty_opt.last_price==df_nifty_opt[(df_nifty_opt.type=='CE') & (df_nifty_opt.last_price<=float(nifty_ce_max_price_limit[0]))].last_price.max())]
-    df_nifty_opt_pe = df_nifty_opt[(df_nifty_opt.type=='PE') & (df_nifty_opt.last_price==df_nifty_opt[(df_nifty_opt.type=='PE') & (df_nifty_opt.last_price<=float(nifty_pe_max_price_limit[0]))].last_price.max())]
+    df_nifty_opt_ce = df_nifty_opt[(df_nifty_opt.type=='CE') & (df_nifty_opt.last_price==df_nifty_opt[(df_nifty_opt.type=='CE') & (df_nifty_opt.last_price<=ce_cap_price)].last_price.max())]
+    df_nifty_opt_pe = df_nifty_opt[(df_nifty_opt.type=='PE') & (df_nifty_opt.last_price==df_nifty_opt[(df_nifty_opt.type=='PE') & (df_nifty_opt.last_price<=pe_cap_price)].last_price.max())]
+
+    if  df_nifty_opt_ce.empty:
+        iLog(f"get_options_NSE(): No CE option found for the given risk profile {risk_profile} and strike selection cap {ce_cap_price}")
+        df_nifty_opt_ce = df_nifty_opt[(df_nifty_opt.type=='CE') & (df_nifty_opt.last_price==df_nifty_opt[(df_nifty_opt.type=='CE')].last_price.min())]
+    
+    if  df_nifty_opt_pe.empty:
+        iLog(f"get_options_NSE(): No PE option found for the given risk profile {risk_profile} and strike selection cap {pe_cap_price}")
+        df_nifty_opt_pe = df_nifty_opt[(df_nifty_opt.type=='PE') & (df_nifty_opt.last_price==df_nifty_opt[(df_nifty_opt.type=='PE')].last_price.min())]
+    
+
 
     iLog(f"get_options_NSE(): Call selected is : {df_nifty_opt_ce.iloc[0,3]}, last_price = {df_nifty_opt_ce.iloc[0,1]}")
     iLog(f"get_options_NSE(): Put  selected is : {df_nifty_opt_pe.iloc[0,3]}, last_price = {df_nifty_opt_pe.iloc[0,1]}")
@@ -607,16 +625,14 @@ def place_option_orders_CEPE(kiteuser,flgMeanReversion,dict_opt):
 
 def get_nifty_ltp_values(risk_profile):
     if risk_profile == 'H':
-        nifty_ce_max_price_limit = nifty_ce_max_price_limit_risk_H
-        nifty_pe_max_price_limit = nifty_pe_max_price_limit_risk_H
+        nifty_strike_selection_cap = nifty_risk_H_strike_selection_cap
         nifty_ltp1_lst = nifty_risk_H_ltp1_lst
         nifty_ltp2_lst = nifty_risk_H_ltp2_lst
         nifty_ltp3_lst = nifty_risk_H_ltp3_lst
         nifty_ltp4_lst = nifty_risk_H_ltp4_lst
         nifty_ltp5_lst = nifty_risk_H_ltp5_lst
     elif risk_profile == 'M':
-        nifty_ce_max_price_limit = nifty_ce_max_price_limit_risk_M
-        nifty_pe_max_price_limit = nifty_pe_max_price_limit_risk_M
+        nifty_strike_selection_cap = nifty_risk_M_strike_selection_cap
         nifty_ltp1_lst = nifty_risk_M_ltp1_lst
         nifty_ltp2_lst = nifty_risk_M_ltp2_lst
         nifty_ltp3_lst = nifty_risk_M_ltp3_lst
@@ -626,15 +642,14 @@ def get_nifty_ltp_values(risk_profile):
         if risk_profile != 'L':
             iLog(f"get_nifty_ltp_values(): Invalid risk_profile {risk_profile}. Setting to Low")
         
-        nifty_ce_max_price_limit = nifty_ce_max_price_limit_risk_L
-        nifty_pe_max_price_limit = nifty_pe_max_price_limit_risk_L
+        nifty_strike_selection_cap = nifty_risk_L_strike_selection_cap
         nifty_ltp1_lst = nifty_risk_L_ltp1_lst
         nifty_ltp2_lst = nifty_risk_L_ltp2_lst
         nifty_ltp3_lst = nifty_risk_L_ltp3_lst
         nifty_ltp4_lst = nifty_risk_L_ltp4_lst
         nifty_ltp5_lst = nifty_risk_L_ltp5_lst
 
-    return nifty_ce_max_price_limit, nifty_pe_max_price_limit, nifty_ltp1_lst, nifty_ltp2_lst, nifty_ltp3_lst, nifty_ltp4_lst, nifty_ltp5_lst    
+    return nifty_strike_selection_cap, nifty_ltp1_lst, nifty_ltp2_lst, nifty_ltp3_lst, nifty_ltp4_lst, nifty_ltp5_lst    
 
 
 def place_NSE_option_orders_fixed(kiteuser):
@@ -648,13 +663,20 @@ def place_NSE_option_orders_fixed(kiteuser):
     iLog(strMsgPrefix)
     
     base_qty = int(kiteuser['nifty_opt_base_lot']) * nifty_opt_per_lot_qty
-    initial_qty = int(kiteuser['nifty_opt_initial_lot']) * nifty_opt_per_lot_qty
+    # initial_qty = int(kiteuser['nifty_opt_initial_lot']) * nifty_opt_per_lot_qty
 
     risk_profile = kiteuser['risk_profile']
     
-    iLog(strMsgPrefix + f"risk_profile={risk_profile}, base_qty={base_qty}, initial_qty={initial_qty}") 
+    iLog(strMsgPrefix + f"risk_profile={risk_profile}, base_qty={base_qty}") 
 
-    nifty_ce_max_price_limit, nifty_pe_max_price_limit, nifty_ltp1_lst, nifty_ltp2_lst, nifty_ltp3_lst, nifty_ltp4_lst, nifty_ltp5_lst = get_nifty_ltp_values(risk_profile)   
+    nifty_strike_selection_cap, nifty_ltp1_lst, nifty_ltp2_lst, nifty_ltp3_lst, nifty_ltp4_lst, nifty_ltp5_lst = get_nifty_ltp_values(risk_profile)   
+    # Map selection cap values for clarity within this function
+    ce_cap_price = float(nifty_strike_selection_cap[0])
+    ce_cap_qty = int(nifty_strike_selection_cap[1]) * int(kiteuser['nifty_opt_initial_lot']) * nifty_opt_per_lot_qty
+    pe_cap_price = float(nifty_strike_selection_cap[2])
+    pe_cap_qty = int(nifty_strike_selection_cap[3]) * int(kiteuser['nifty_opt_initial_lot']) * nifty_opt_per_lot_qty
+
+    iLog(strMsgPrefix + f"ce_cap_price={ce_cap_price}, ce_cap_qty={ce_cap_qty}, pe_cap_price={pe_cap_price}, pe_cap_qty={pe_cap_qty}")
 
     # Get nifty options for the risk profile
     dict_nifty_ce, dict_nifty_pe = get_options_NSE(risk_profile) 
@@ -682,12 +704,12 @@ def place_NSE_option_orders_fixed(kiteuser):
         df_pos = df_pos[df_pos.tradingsymbol.str.endswith(('CE','PE'), na=False) & (df_pos['quantity'].abs() > 0)]
 
         if dict_nifty_ce["tradingsymbol"] in df_pos.tradingsymbol.values:
-            if float(dict_nifty_ce["last_price"]) <= float(nifty_ce_max_price_limit[0]) : # 15.0:
+            if float(dict_nifty_ce["last_price"]) <= ce_cap_price : # 15.0:
                 place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp1_lst[1]), float(nifty_ltp1_lst[0]))   # 30
                 place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp2_lst[1]), float(nifty_ltp2_lst[0]))   # 60
                 place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
             
-            elif float(dict_nifty_ce["last_price"]) > float(nifty_ce_max_price_limit[0]) and float(dict_nifty_ce["last_price"]) <= float(nifty_ltp1_lst[0]):  # 30
+            elif float(dict_nifty_ce["last_price"]) > ce_cap_price and float(dict_nifty_ce["last_price"]) <= float(nifty_ltp1_lst[0]):  # 30
                 place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp2_lst[1]), float(nifty_ltp2_lst[0]))   # 60
                 place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
                 place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp4_lst[1]), float(nifty_ltp4_lst[0]))   # 120
@@ -698,9 +720,10 @@ def place_NSE_option_orders_fixed(kiteuser):
                 place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp5_lst[1]), float(nifty_ltp5_lst[0]))   # 90
         else:
             if curr_expiry_date == datetime.date.today():
-                if risk_profile != 'L': place_order(kiteuser, dict_nifty_ce["tradingsymbol"], initial_qty, 0.0)  # nifty_opt_per_lot_qty * int(nifty_ce_max_price_limit[1])  # round(dict_nifty_ce["last_price"] - 5.0,1)
+                # On expiry day, place market order for CE if risk profile is not Low. For Low risk profile, no market order and start placing orders from level 1 (30% qty at 30% target) instead of level 0 (30% qty at 30% target) to avoid order getting executed at higher price due to volatility on expiry day
+                if risk_profile != 'L': place_order(kiteuser, dict_nifty_ce["tradingsymbol"], ce_cap_qty, 0.0)  # nifty_opt_per_lot_qty * int(nifty_strike_selection_cap[1])  # round(dict_nifty_ce["last_price"] - 5.0,1)
             else:
-                place_order(kiteuser, dict_nifty_ce["tradingsymbol"], initial_qty, 0.0)  # CE Market Order
+                place_order(kiteuser, dict_nifty_ce["tradingsymbol"], ce_cap_qty, 0.0)  # CE Market Order
                 
             place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp1_lst[1]), float(nifty_ltp1_lst[0]))   # 30
             place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp2_lst[1]), float(nifty_ltp2_lst[0]))   # 60
@@ -708,12 +731,12 @@ def place_NSE_option_orders_fixed(kiteuser):
 
         
         if dict_nifty_pe["tradingsymbol"] in df_pos.tradingsymbol.values:
-            if float(dict_nifty_pe["last_price"]) <= float(nifty_pe_max_price_limit[0]) :
+            if float(dict_nifty_pe["last_price"]) <= pe_cap_price :
                 place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp1_lst[1]), float(nifty_ltp1_lst[0]))   # 30
                 place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp2_lst[1]), float(nifty_ltp2_lst[0]))   # 60
                 place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
             
-            elif float(dict_nifty_pe["last_price"]) > float(nifty_pe_max_price_limit[0]) and float(dict_nifty_pe["last_price"]) <= float(nifty_ltp1_lst[0]):  # 30
+            elif float(dict_nifty_pe["last_price"]) > pe_cap_price and float(dict_nifty_pe["last_price"]) <= float(nifty_ltp1_lst[0]):  # 30
                 place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp2_lst[1]), float(nifty_ltp2_lst[0]))   # 60
                 place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
                 place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp4_lst[1]), float(nifty_ltp4_lst[0]))   # 120
@@ -724,9 +747,9 @@ def place_NSE_option_orders_fixed(kiteuser):
                 place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp5_lst[1]), float(nifty_ltp5_lst[0]))   # 150
         else:
             if curr_expiry_date == datetime.date.today():
-                if risk_profile != 'L': place_order(kiteuser, dict_nifty_pe["tradingsymbol"], initial_qty, 0.0)  # round(dict_nifty_pe["last_price"] - 5.0,1)
+                if risk_profile != 'L': place_order(kiteuser, dict_nifty_pe["tradingsymbol"], pe_cap_qty, 0.0)  # round(dict_nifty_pe["last_price"] - 5.0,1)
             else:
-                place_order(kiteuser, dict_nifty_pe["tradingsymbol"], initial_qty, 0.0)
+                place_order(kiteuser, dict_nifty_pe["tradingsymbol"], pe_cap_qty, 0.0)
 
             place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp1_lst[1]), float(nifty_ltp1_lst[0]))   # 30
             place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp2_lst[1]), float(nifty_ltp2_lst[0]))   # 60
@@ -740,43 +763,59 @@ def place_NSE_option_orders_fixed(kiteuser):
             else:
                 # Placing orders for other existing options which are not the current CE/PE selected
                 iLog(strMsgPrefix + f"Placing orders for existing option {opt.tradingsymbol} with last_price={opt.last_price}")
-                # Get last price of the option
-                if float(opt.last_price ) <= float(nifty_ltp1_lst[0]):
-                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp2_lst[1]), float(nifty_ltp2_lst[0]))   # 60
-                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
-                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp4_lst[1]), float(nifty_ltp4_lst[0]))   # 120
+                # Determine if option is CE or PE to select correct indices
+                if "CE" in opt.tradingsymbol:
+                    price_idx, qty_idx = 0, 1
+                elif "PE" in opt.tradingsymbol:
+                    price_idx, qty_idx = 2, 3
+                else:
+                    price_idx, qty_idx = 0, 1
                 
-                elif float(opt.last_price ) > float(nifty_ltp1_lst[0]) and float(opt.last_price ) <= float(nifty_ltp2_lst[0]):
-                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
-                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp4_lst[1]), float(nifty_ltp4_lst[0]))   # 120
-                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp5_lst[1]), float(nifty_ltp5_lst[0]))   # 150   
+                # Get last price of the option
+                if float(opt.last_price ) <= float(nifty_ltp1_lst[price_idx]):
+                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp2_lst[qty_idx]), float(nifty_ltp2_lst[price_idx]))   # 60
+                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp3_lst[qty_idx]), float(nifty_ltp3_lst[price_idx]))   # 90
+                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp4_lst[qty_idx]), float(nifty_ltp4_lst[price_idx]))   # 120
+                
+                elif float(opt.last_price ) > float(nifty_ltp1_lst[price_idx]) and float(opt.last_price ) <= float(nifty_ltp2_lst[price_idx]):
+                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp3_lst[qty_idx]), float(nifty_ltp3_lst[price_idx]))   # 90
+                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp4_lst[qty_idx]), float(nifty_ltp4_lst[price_idx]))   # 120
+                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp5_lst[qty_idx]), float(nifty_ltp5_lst[price_idx]))   # 150   
 
-                elif float(opt.last_price ) > float(nifty_ltp2_lst[0]) and float(opt.last_price ) <= float(nifty_ltp3_lst[0]):
-                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp4_lst[1]), float(nifty_ltp4_lst[0]))   # 120
-                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp5_lst[1]), float(nifty_ltp5_lst[0]))   # 150
+                elif float(opt.last_price ) > float(nifty_ltp2_lst[price_idx]) and float(opt.last_price ) <= float(nifty_ltp3_lst[price_idx]):
+                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp4_lst[qty_idx]), float(nifty_ltp4_lst[price_idx]))   # 120
+                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp5_lst[qty_idx]), float(nifty_ltp5_lst[price_idx]))   # 150
 
 
     else:    
-        
+        #CE/PE order 0
         if curr_expiry_date == datetime.date.today():
             if risk_profile != 'L':
-                place_order(kiteuser, dict_nifty_ce["tradingsymbol"], initial_qty, 0.0)  # round(dict_nifty_ce["last_price"] - 5.0,1)
-                place_order(kiteuser, dict_nifty_pe["tradingsymbol"], initial_qty, 0.0) 
+                place_order(kiteuser, dict_nifty_ce["tradingsymbol"], ce_cap_qty, 0.0)  # round(dict_nifty_ce["last_price"] - 5.0,1)
+                place_order(kiteuser, dict_nifty_pe["tradingsymbol"], pe_cap_qty, 0.0) 
         else:
-            place_order(kiteuser, dict_nifty_ce["tradingsymbol"], initial_qty, 0.0) # CE Market Order
-            place_order(kiteuser, dict_nifty_pe["tradingsymbol"], initial_qty, 0.0)  # PE Market Order
+            place_order(kiteuser, dict_nifty_ce["tradingsymbol"], ce_cap_qty, 0.0) # CE Market Order
+            place_order(kiteuser, dict_nifty_pe["tradingsymbol"], pe_cap_qty, 0.0)  # PE Market Order
 
        
 
-        # CE Order 2,3,4
-        place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp1_lst[1]), float(nifty_ltp1_lst[0]))   # 30
-        place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp2_lst[1]), float(nifty_ltp2_lst[0]))   # 60
-        place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
+        # CE Order 1,2,3
+        min_price = dict_nifty_ce['last_price'] + 15.0 # This is to avoid placing orders at lower price in case of ce price is already higher than the cap price due to volatility on expiry day
+        if float(nifty_ltp1_lst[0]) > min_price:  
+            place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp1_lst[1]), float(nifty_ltp1_lst[0]))   # 30
+        if float(nifty_ltp2_lst[0]) > min_price:
+            place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp2_lst[1]), float(nifty_ltp2_lst[0]))   # 60
+        if float(nifty_ltp3_lst[0]) > min_price:
+            place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
 
-        # PE Order 2,3,4
-        place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp1_lst[1]), float(nifty_ltp1_lst[0]))   # 30
-        place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp2_lst[1]), float(nifty_ltp2_lst[0]))   # 60
-        place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
+        # PE Order 1,2,3
+        min_price = dict_nifty_pe['last_price'] + 15.0 # This is to avoid placing orders at lower price in case of pe price is already higher than the cap price due to volatility on expiry day
+        if float(nifty_ltp1_lst[2]) > min_price: 
+            place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp1_lst[3]), float(nifty_ltp1_lst[2]))   # 10
+        if float(nifty_ltp2_lst[2]) > min_price:
+            place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp2_lst[3]), float(nifty_ltp2_lst[2]))   # 20
+        if float(nifty_ltp3_lst[2]) > min_price:
+            place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp3_lst[3]), float(nifty_ltp3_lst[2]))   # 30
 
 
 def get_sensex_ltp_values(risk_profile):
@@ -958,6 +997,14 @@ def place_order(kiteuser,tradingsymbol,qty,limit_price=0.0,transaction_type="SEL
 
     kite_obj = kiteuser["kite_object"]
 
+    # Skip placing orders with zero or negative quantity
+    try:
+        if int(qty) <= 0:
+            iLog(f"[{kiteuser['userid']}]| place_order(): Skipping order because qty={qty} <= 0", True)
+            return None
+    except Exception:
+        # if qty cannot be interpreted as int, proceed and let place_order handle errors
+        pass
 
     if limit_price == 0.0 : order_type = "MARKET"
 
@@ -1126,7 +1173,7 @@ def strategy1():
     Place far CE and PE fixed orders for BSE/NSE options based on the day of week
     '''
     
-    iLog(f"strategy1():")
+    iLog(f"strategy1(): Far OTM Strangle")
     
     # Check day of week
     if str(dow) in sensex_trade_days:  # Monday, Tuesday
@@ -1961,7 +2008,7 @@ def check_gamma_blast(nifty_sensex):
 def expiry_spike_strategy(nifty_sensex):
     '''
     Strategy to catch the expiry day spike in Nifty/Sensex options after 2.30 PM on expiry day and place orders accordingly
-    Short option call and put which are below Rs 5  at 25, 40 and 60 points   
+    Short option call and put which are below Rs 5  at 30, 40 and 60 points   
     '''
     strMsgSuffix = f"[ROOT99]| expiry_spike_strategy():"
     iLog(strMsgSuffix ) 
@@ -1991,6 +2038,8 @@ def expiry_spike_strategy(nifty_sensex):
 
     df_opt = pd.DataFrame.from_dict(dict_opt_ltp,orient='index')
 
+    df_opt['type']= df_opt.index.str[-2:]
+
     # Filter options which are below Rs 5 and get the one with the highest LTP among them for CE and PE separately
     df_opt_ce = df_opt[(df_opt.type=='CE') & (df_opt.last_price==df_opt[(df_opt.type=='CE') & (df_opt.last_price<=ltp)].last_price.max())]
     df_opt_pe = df_opt[(df_opt.type=='PE') & (df_opt.last_price==df_opt[(df_opt.type=='PE') & (df_opt.last_price<=ltp)].last_price.max())]
@@ -1998,7 +2047,7 @@ def expiry_spike_strategy(nifty_sensex):
     iLog(strMsgSuffix + f"Options filtered for expiry spike strategy: CE - {df_opt_ce}, PE - {df_opt_pe}")
 
     for kiteuser in kite_users:
-        if kiteuser['enable_expiry_spike_strategy']==1:
+        if kiteuser['expiry_spike_strategy_enabled']==1:
             iLog(strMsgSuffix + f"Placing Expiry Spike Strategy orders for user {kiteuser['userid']}")
             # Place orders for the selected options
             if not df_opt_ce.empty:
@@ -2063,9 +2112,8 @@ if datetime.date.today().strftime("%Y-%m-%d") in exchange_holiday_dates:
     sys.exit(0)
 
 # Nifty LTP and Lot Values for risk_profile High
-nifty_ce_max_price_limit_risk_H = cfg.get("info", "nifty_ce_max_price_limit_risk_H").split(",") # 15
-nifty_pe_max_price_limit_risk_H = cfg.get("info", "nifty_pe_max_price_limit_risk_H").split(",") # 15
 # Get LTP and Lot values as list
+nifty_risk_H_strike_selection_cap = cfg.get("info", "nifty_risk_H_strike_selection_cap").split(",") #15.0,2,10.0,1
 nifty_risk_H_ltp1_lst = cfg.get("info", "nifty_risk_H_ltp1").split(",") # 30.0 , 1
 nifty_risk_H_ltp2_lst = cfg.get("info", "nifty_risk_H_ltp2").split(",") # 60.0 , 1
 nifty_risk_H_ltp3_lst = cfg.get("info", "nifty_risk_H_ltp3").split(",") # 90.0 , 2
@@ -2073,22 +2121,21 @@ nifty_risk_H_ltp4_lst = cfg.get("info", "nifty_risk_H_ltp4").split(",")  # 120.0
 nifty_risk_H_ltp5_lst = cfg.get("info", "nifty_risk_H_ltp5").split(",")  # 150.0 , 2
 
 # Nifty LTP and Lot Values for risk_profile Medium
-nifty_ce_max_price_limit_risk_M = cfg.get("info", "nifty_ce_max_price_limit_risk_M").split(",") # 15
-nifty_pe_max_price_limit_risk_M = cfg.get("info", "nifty_pe_max_price_limit_risk_M").split(",") # 15
+nifty_risk_M_strike_selection_cap = cfg.get("info", "nifty_risk_M_strike_selection_cap").split(",") #15.0,2,10.0,1
 nifty_risk_M_ltp1_lst = cfg.get("info", "nifty_risk_M_ltp1").split(",") # 30.0 , 1
 nifty_risk_M_ltp2_lst = cfg.get("info", "nifty_risk_M_ltp2").split(",") # 60.0 , 1
 nifty_risk_M_ltp3_lst = cfg.get("info", "nifty_risk_M_ltp3").split(",") # 90.0 , 2
 nifty_risk_M_ltp4_lst = cfg.get("info", "nifty_risk_M_ltp4").split(",")  # 120.0 , 2
 nifty_risk_M_ltp5_lst = cfg.get("info", "nifty_risk_M_ltp5").split(",")  # 150.0 , 2
 
-# Nifty LTP and Lot Values for risk_profile Low
-nifty_ce_max_price_limit_risk_L = cfg.get("info", "nifty_ce_max_price_limit_risk_L").split(",") # 15
-nifty_pe_max_price_limit_risk_L = cfg.get("info", "nifty_pe_max_price_limit_risk_L").split(",") # 15
-nifty_risk_L_ltp1_lst = cfg.get("info", "nifty_risk_L_ltp1").split(",") # 30.0 , 1
-nifty_risk_L_ltp2_lst = cfg.get("info", "nifty_risk_L_ltp2").split(",") # 60.0 , 1
-nifty_risk_L_ltp3_lst = cfg.get("info", "nifty_risk_L_ltp3").split(",") # 90.0 , 2
-nifty_risk_L_ltp4_lst = cfg.get("info", "nifty_risk_L_ltp4").split(",")  # 120.0 , 2
-nifty_risk_L_ltp5_lst = cfg.get("info", "nifty_risk_L_ltp5").split(",")  # 150.0 , 2
+# Nifty LTP and Lot Values for risk_profile Low, zero qty means no trading in that leg
+nifty_risk_L_strike_selection_cap = cfg.get("info", "nifty_risk_L_strike_selection_cap").split(",") #15.0,2,10.0,1
+# Config values are in the format CE Ltp, CE Qty, PE Ltp, PE Qty (30.0 , 1, 10.0 , 1 )
+nifty_risk_L_ltp1_lst = cfg.get("info", "nifty_risk_L_ltp1").split(",") # 30.0 , 1, 10.0 , 1 
+nifty_risk_L_ltp2_lst = cfg.get("info", "nifty_risk_L_ltp2").split(",") # 60.0 , 1, 30.0 , 1
+nifty_risk_L_ltp3_lst = cfg.get("info", "nifty_risk_L_ltp3").split(",") # 90.0 , 2, 60.0 , 1
+nifty_risk_L_ltp4_lst = cfg.get("info", "nifty_risk_L_ltp4").split(",")  # 120.0 , 2, 90.0 , 2
+nifty_risk_L_ltp5_lst = cfg.get("info", "nifty_risk_L_ltp5").split(",")  # 150.0 , 2, 120.0 , 2
 
 # sensex LTP and Lot Values for risk_profile High
 sensex_ce_max_price_limit_risk_H = cfg.get("info", "sensex_ce_max_price_limit_risk_H").split(",") # 15
@@ -2378,7 +2425,7 @@ else:
 
 df_BFO = df_BFO[ (df_BFO.segment=='BFO-OPT')  & (df_BFO.name=='SENSEX') & (df_BFO.expiry==curr_expiry_date_BFO) ]  
 
-
+# df.to_csv("./log/instruments_nfo.csv",index=False)
 
 # concatenate the two dataframes
 df = pd.concat([df, df_BFO], ignore_index=True)
@@ -2449,8 +2496,9 @@ for name, value in list(global_vars.items()):
 # # book_profit_PERC(kite_users[0],perc=10)
 # adjust_orders()
 # buy_sell_futures()
+# expiry_spike_strategy("NIFTY")
 
-
+# get_options()
 # print("Test Complete")
 # sys.exit(0)
 ################# Test Area End #########################
@@ -2604,7 +2652,7 @@ while cur_HHMM > 913 and cur_HHMM < 1531:
 # Print final MTM and Positions for each user
 for kiteuser in kite_users:
     df_pos = get_positions(kiteuser)
-    iLog(f"[{kiteuser['userid']}]| Total MTM: {round(sum(df_pos.mtm),2)} Todays P\\L: {round(df_pos.loc[df_pos['quantity'] == 0, 'mtm'].sum(),2)} Realised: {round(sum(df_pos.realised),2)} \nPositions:\n {df_pos[['tradingsymbol', 'quantity', 'mtm']]}",True,True)
+    iLog(f"[{kiteuser['userid']}]| Total MTM: {round(sum(df_pos.mtm),2)} Todays P\\L: {round(df_pos.loc[df_pos['quantity'] == 0, 'mtm'].sum(),2)} \nPositions:\n {df_pos[['tradingsymbol', 'quantity', 'mtm']]}",True,True)
 
 if dow==delete_old_log_files_dow:  # Monday
     delete_old_log_files(log_dir="./log", days=delete_old_log_files_days)  # Delete old log files every monday for the last 30 days
