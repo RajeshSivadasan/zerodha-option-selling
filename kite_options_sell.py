@@ -1878,7 +1878,7 @@ def gamma_entry(call_samples, put_samples, spot_samples):
 
     put_oi_d  = delta(put_samples, "oi")
 
-    iLog(strmsgSuffix + f" spot_move, call_px_d, call_oi_d, call_vol_d, call_oi_a, {spot_move}, {call_px_d}, {call_oi_d}, {call_vol_d}, {call_oi_a} ")
+    iLog(strmsgSuffix + f"spot_move, call_px_d, call_oi_d, call_vol_d, call_oi_a, {spot_move}, {call_px_d}, {call_oi_d}, {call_vol_d}, {call_oi_a} ")
 
 
     # ---- CALL GAMMA ----
@@ -1900,7 +1900,7 @@ def gamma_entry(call_samples, put_samples, spot_samples):
     put_oi_a  = acceleration(put_samples, "oi")
 
 
-    iLog(strmsgSuffix + f" spot_move, put_px_d, put_oi_d, put_vol_d, put_oi_a, {spot_move}, {put_px_d}, {put_oi_d}, {put_vol_d}, {put_oi_a}")
+    iLog(strmsgSuffix + f"spot_move, put_px_d, put_oi_d, put_vol_d, put_oi_a, {spot_move}, {put_px_d}, {put_oi_d}, {put_vol_d}, {put_oi_a}")
     
     if (
         spot_move < -30 and
@@ -2658,3 +2658,9 @@ if dow==delete_old_log_files_dow:  # Monday
     delete_old_log_files(log_dir="./log", days=delete_old_log_files_days)  # Delete old log files every monday for the last 30 days
 
 iLog(strmsgSuffix + f"====== End of Algo ====== @ {datetime.datetime.now()}",True,True)
+
+iLog(strmsgSuffix + f"Sending Final Log file : {LOG_FILE}",True )
+url = f"https://api.telegram.org/"+strBotToken+"/sendDocument"
+with open(LOG_FILE, "rb") as f:
+    res=requests.post(url, data={"chat_id": strChatID}, files={"document": f})
+    print(res.status_code, res.reason, res.text)
