@@ -3,7 +3,7 @@
 #TODO Reentry\restructure  orders after squareoff or when premium goes down
 # Need to check and update or cancel existing order before placing squareoff order
 # 
-# If dow (day of weel) is 5,1,2 and MTM is below -1% then no order to be placed that day and wait for next day
+# If dow (day of week) is 5,1,2 and MTM is below -1% then no order to be placed that day and wait for next day
 # carry_till_expiry_price ? Do we really need this setting? What is the tradeoff?
 # Autoupdate latest version from github using wget and rawurl of this script from github 
 
@@ -24,7 +24,7 @@
 #TODO book_profit_PERC to be revisited for Buy
 #TODO Bear Call Spread implementation 
 
-version = "1.5.4.12w"
+version = "1.5.4.13w"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -654,7 +654,7 @@ def get_nifty_ltp_values(risk_profile):
 
 def place_NSE_option_orders_fixed(kiteuser):
     '''
-    Dependency on get_options_NSE() to get the dict_nifty_ce and dict_nifty_pe; get_options need optimisations
+    This is Strategy1. Dependency on get_options_NSE() to get the dict_nifty_ce and dict_nifty_pe; get_options need optimisations
     Place fixed orders for CE/PE 
     '''
 
@@ -1794,7 +1794,7 @@ def market_open_orders(kiteuser,nifty_change_points):
 def on_connect(ws, response):
     '''on connect callback'''
     global flg_websocket_started
-    strMsgSuffix = "on_connect():"
+    strMsgSuffix = "[ROOT99]| on_connect():"
     iLog(strMsgSuffix + f" Subscribing to tokens: {lst_gamma_tokens}")
     # Subscribe to the tokens
     ws.subscribe(lst_gamma_tokens)
@@ -1804,7 +1804,7 @@ def on_connect(ws, response):
 
 def on_ticks(ws, ticks):
     '''on ticks callback'''
-    strMsgSuffix = "on_ticks():"
+    strMsgSuffix = "[ROOT99]| on_ticks():"
     
     if flg_websocket_started == 0:
         iLog(strMsgSuffix + " Websocket not started yet. Ignoring ticks...")
@@ -1850,7 +1850,7 @@ def start_websocket():
     kws = KiteTicker(kite.api_key, kite.access_token)
     kws.on_ticks = on_ticks
     kws.on_connect = on_connect
-    iLog("Starting Websocket...",True)
+    iLog("[ROOT99]| Starting Websocket...",True)
     kws.connect(threaded=True)
 
 
@@ -1960,7 +1960,7 @@ def check_gamma_blast(nifty_sensex):
             df_gamma_ce = df_BFO[ (df_BFO.strike==sensex_atm) & (df_BFO.instrument_type=='CE') ]
             df_gamma_pe = df_BFO[ (df_BFO.strike==sensex_atm) & (df_BFO.instrument_type=='PE') ]
             
-        
+        iLog(strmsgSuffix + f"nifty_atm={nifty_atm} df_gamma_ce={df_gamma_ce} df_gamma_pe={df_gamma_pe}")
         
         gamma_atm_call_token = int(df_gamma_ce.iloc[0,0])
         gamma_atm_put_token = int(df_gamma_pe.iloc[0,0])
@@ -2542,14 +2542,15 @@ while cur_HHMM > 913 and cur_HHMM < 1531:
 
     t1 = time.time()
 
-    # Run Strategy1
+    # Run Strategy1 (Far OTM Strangle) on DTE1 and DTE0
     if stratgy1_entry_time==cur_HHMM and last_stratgy1_triggered != cur_HHMM:
         iLog(strmsgSuffix + f"Triggering Strategy1 - Far OTM Strangle",True,True)
         strategy1()
         last_stratgy1_triggered = cur_HHMM
 
+    # Bear Call Spread
     if str(dow) in nifty_call_sprd_dow and stratgy2_entry_time==cur_HHMM and last_stratgy2_triggered != cur_HHMM:
-        iLog(strmsgSuffix + f"Triggering Strategy2 - Bull Call Spread",True,True)
+        iLog(strmsgSuffix + f"Triggering Strategy2 - Bear Call Spread",True,True)
         place_NSE_call_spread_wrapper()
         last_stratgy2_triggered = cur_HHMM
     
