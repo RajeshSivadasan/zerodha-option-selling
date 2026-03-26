@@ -24,7 +24,7 @@
 #TODO book_profit_PERC to be revisited for Buy
 #TODO Bear Call Spread implementation 
 
-version = "1.5.4.13w"
+version = "1.5.4.14w"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -1945,22 +1945,23 @@ def check_gamma_blast(nifty_sensex):
     if flg_websocket_started == 0:
         trade_taken = False
         trade_side = None
-        iLog(strmsgSuffix + "Starting Gamma Blast Detection Websocket",True)
+        iLog(strmsgSuffix + f"Starting Gamma Blast Detection Websocket for {nifty_sensex}",True)
         #Get Nifty/Sensex and ATM option tokens
+
 
         if nifty_sensex == "NIFTY":
             SPOT_TOKEN = 256265 # Nifty Spot token 
-            nifty_atm = round(int( kite.ltp(instruments)[instruments[0]]["last_price"] ),-2)
-            df_gamma_ce = df_gamma[ (df_gamma.strike==nifty_atm) & (df_gamma.instrument_type=='CE') ]
-            df_gamma_pe = df_gamma[ (df_gamma.strike==nifty_atm) & (df_gamma.instrument_type=='PE') ]
+            index_atm = round(int( kite.ltp(instruments)[instruments[0]]["last_price"] ),-2)
+            df_gamma_ce = df_gamma[ (df_gamma.strike==index_atm) & (df_gamma.instrument_type=='CE') ]
+            df_gamma_pe = df_gamma[ (df_gamma.strike==index_atm) & (df_gamma.instrument_type=='PE') ]
         
         else:
             SPOT_TOKEN = 265 # Sensex Spot token
-            sensex_atm = round(int( kite.ltp(instruments)[instruments[2]]["last_price"] ),-2)
-            df_gamma_ce = df_BFO[ (df_BFO.strike==sensex_atm) & (df_BFO.instrument_type=='CE') ]
-            df_gamma_pe = df_BFO[ (df_BFO.strike==sensex_atm) & (df_BFO.instrument_type=='PE') ]
+            index_atm = round(int( kite.ltp(instruments)[instruments[2]]["last_price"] ),-2)
+            df_gamma_ce = df_BFO[ (df_BFO.strike==index_atm) & (df_BFO.instrument_type=='CE') ]
+            df_gamma_pe = df_BFO[ (df_BFO.strike==index_atm) & (df_BFO.instrument_type=='PE') ]
             
-        iLog(strmsgSuffix + f"nifty_atm={nifty_atm} df_gamma_ce={df_gamma_ce} df_gamma_pe={df_gamma_pe}")
+        iLog(strmsgSuffix + f"index_atm={index_atm} df_gamma_ce={df_gamma_ce} df_gamma_pe={df_gamma_pe}")
         
         gamma_atm_call_token = int(df_gamma_ce.iloc[0,0])
         gamma_atm_put_token = int(df_gamma_pe.iloc[0,0])
