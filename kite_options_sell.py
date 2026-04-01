@@ -24,7 +24,7 @@
 #TODO book_profit_PERC to be revisited for Buy
 #TODO Bear Call Spread implementation 
 
-version = "1.5.4.14w"
+version = "1.5.4.15w"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -2062,6 +2062,60 @@ def expiry_spike_strategy(nifty_sensex):
                 place_order(kiteuser, df_opt_pe.iloc[0].name, qty3, ltp3, exchange=exchange)
   
 
+def calculate_realised_pnl(trades):
+    df = pd.DataFrame(trades)
+
+    if df.empty:
+        return 0
+
+    df = df[['fill_timestamp', 'transaction_type', 'quantity', 'average_price']]
+    df.columns = ['time', 'type', 'qty', 'price']
+
+    df = df.sort_values(by='time')
+
+    open_positions = []
+    realised_pnl = 0
+
+    for _, row in df.iterrows():
+        trade_type = row['type']
+        qty = int(row['qty'])
+        price = float(row['price'])
+
+        if trade_type == 'BUY':
+            while qty > 0 and open_positions and open_positions[0]['type'] == 'SELL':
+                pos = open_positions[0]
+                matched_qty = min(qty, pos['qty'])
+
+                realised_pnl += (pos['price'] - price) * matched_qty
+
+                pos['qty'] -= matched_qty
+                qty -= matched_qty
+
+                if pos['qty'] == 0:
+                    open_positions.pop(0)
+
+            if qty > 0:
+                open_positions.append({'type': 'BUY', 'qty': qty, 'price': price})
+
+        elif trade_type == 'SELL':
+            while qty > 0 and open_positions and open_positions[0]['type'] == 'BUY':
+                pos = open_positions[0]
+                matched_qty = min(qty, pos['qty'])
+
+                realised_pnl += (price - pos['price']) * matched_qty
+
+                pos['qty'] -= matched_qty
+                qty -= matched_qty
+
+                if pos['qty'] == 0:
+                    open_positions.pop(0)
+
+            if qty > 0:
+                open_positions.append({'type': 'SELL', 'qty': qty, 'price': price})
+
+    return realised_pnl
+
+
 
 
 ######## Strategy 1: Sell both CE and PE @<=15
@@ -2507,6 +2561,7 @@ for name, value in list(global_vars.items()):
 
 ########################################################
 # Code block to place orders at immediate market opening
+# This needs to be placed by 
 ########################################################
 if mkt_opn_orders_enabled_global==1:
     iLog(strmsgSuffix + "Placing Market Open Orders as per settings.",True)
@@ -2654,7 +2709,9 @@ while cur_HHMM > 913 and cur_HHMM < 1531:
 # Print final MTM and Positions for each user
 for kiteuser in kite_users:
     df_pos = get_positions(kiteuser)
-    iLog(f"[{kiteuser['userid']}]| Total MTM: {round(sum(df_pos.mtm),2)} Todays P\\L: {round(df_pos.loc[df_pos['quantity'] == 0, 'mtm'].sum(),2)} \nPositions:\n {df_pos[['tradingsymbol', 'quantity', 'mtm']]}",True,True)
+    trades = kiteuser["kite_object"].trades()
+    realised_pnl = calculate_realised_pnl(trades)
+    iLog(f"[{kiteuser['userid']}]| Total MTM: {round(sum(df_pos.mtm),2)} Todays P\\L: {round(realised_pnl,2)} \nPositions:\n {df_pos[['tradingsymbol', 'quantity', 'mtm']]}",True,True)
 
 if dow==delete_old_log_files_dow:  # Monday
     delete_old_log_files(log_dir="./log", days=delete_old_log_files_days)  # Delete old log files every monday for the last 30 days
