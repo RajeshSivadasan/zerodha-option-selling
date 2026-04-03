@@ -24,7 +24,7 @@
 #TODO book_profit_PERC to be revisited for Buy
 #TODO Bear Call Spread implementation 
 
-version = "1.5.4.15w"
+version = "1.5.4.16w"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -2063,59 +2063,70 @@ def expiry_spike_strategy(nifty_sensex):
   
 
 def calculate_realised_pnl(trades):
+    import pandas as pd
+
     df = pd.DataFrame(trades)
 
     if df.empty:
         return 0
 
-    df = df[['fill_timestamp', 'transaction_type', 'quantity', 'average_price']]
-    df.columns = ['time', 'type', 'qty', 'price']
+    # Normalize fields
+    df['symbol'] = df['tradingsymbol']
+    df['type'] = df['transaction_type']
+    df['qty'] = df['quantity']
+    df['price'] = df.get('average_price', df.get('price'))
+    df['time'] = df.get('fill_timestamp', df.get('order_timestamp'))
 
     df = df.sort_values(by='time')
 
-    open_positions = []
-    realised_pnl = 0
+    total_realised = 0
 
-    for _, row in df.iterrows():
-        trade_type = row['type']
-        qty = int(row['qty'])
-        price = float(row['price'])
+    # 🔥 KEY FIX: process per symbol
+    for symbol, group in df.groupby('symbol'):
 
-        if trade_type == 'BUY':
-            while qty > 0 and open_positions and open_positions[0]['type'] == 'SELL':
-                pos = open_positions[0]
-                matched_qty = min(qty, pos['qty'])
+        open_positions = []
+        realised_pnl = 0
 
-                realised_pnl += (pos['price'] - price) * matched_qty
+        for _, row in group.iterrows():
+            trade_type = row['type']
+            qty = int(row['qty'])
+            price = float(row['price'])
 
-                pos['qty'] -= matched_qty
-                qty -= matched_qty
+            if trade_type == 'BUY':
+                while qty > 0 and open_positions and open_positions[0]['type'] == 'SELL':
+                    pos = open_positions[0]
+                    matched_qty = min(qty, pos['qty'])
 
-                if pos['qty'] == 0:
-                    open_positions.pop(0)
+                    realised_pnl += (pos['price'] - price) * matched_qty
 
-            if qty > 0:
-                open_positions.append({'type': 'BUY', 'qty': qty, 'price': price})
+                    pos['qty'] -= matched_qty
+                    qty -= matched_qty
 
-        elif trade_type == 'SELL':
-            while qty > 0 and open_positions and open_positions[0]['type'] == 'BUY':
-                pos = open_positions[0]
-                matched_qty = min(qty, pos['qty'])
+                    if pos['qty'] == 0:
+                        open_positions.pop(0)
 
-                realised_pnl += (price - pos['price']) * matched_qty
+                if qty > 0:
+                    open_positions.append({'type': 'BUY', 'qty': qty, 'price': price})
 
-                pos['qty'] -= matched_qty
-                qty -= matched_qty
+            elif trade_type == 'SELL':
+                while qty > 0 and open_positions and open_positions[0]['type'] == 'BUY':
+                    pos = open_positions[0]
+                    matched_qty = min(qty, pos['qty'])
 
-                if pos['qty'] == 0:
-                    open_positions.pop(0)
+                    realised_pnl += (price - pos['price']) * matched_qty
 
-            if qty > 0:
-                open_positions.append({'type': 'SELL', 'qty': qty, 'price': price})
+                    pos['qty'] -= matched_qty
+                    qty -= matched_qty
 
-    return realised_pnl
+                    if pos['qty'] == 0:
+                        open_positions.pop(0)
 
+                if qty > 0:
+                    open_positions.append({'type': 'SELL', 'qty': qty, 'price': price})
 
+        total_realised += realised_pnl
+
+    return total_realised
 
 
 ######## Strategy 1: Sell both CE and PE @<=15
