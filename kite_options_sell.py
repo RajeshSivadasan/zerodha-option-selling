@@ -1128,6 +1128,8 @@ def get_positions(kiteuser,exchange='BOTH'):
         # print(f"dict_positions:\n {dict_positions}")
         if len(dict_positions)>0:
 
+            # pd.DataFrame(dict_positions).to_csv(f"{kiteuser['userid']}_positions.csv", index=False)  # For debugging, can be removed later
+
             df_pos = pd.DataFrame(dict_positions)[['tradingsymbol', 'exchange', 'instrument_token','quantity','sell_quantity','sell_value','buy_value','last_price','multiplier','average_price','realised']]
 
             if exchange != 'BOTH':
@@ -2062,72 +2064,81 @@ def expiry_spike_strategy(nifty_sensex):
                 place_order(kiteuser, df_opt_pe.iloc[0].name, qty3, ltp3, exchange=exchange)
   
 
-def calculate_realised_pnl(trades):
-    import pandas as pd
+def calculate_realised_pnl(positions):
+    total_realised_pnl = 0.0
+    results = []
 
-    df = pd.DataFrame(trades)
+    for pos in positions:
+        day_buy_qty    = pos.get("day_buy_quantity", 0)
+        day_sell_qty   = pos.get("day_sell_quantity", 0)
+        day_buy_value  = pos.get("day_buy_value", 0.0)
+        day_sell_value = pos.get("day_sell_value", 0.0)
+        overnight_qty  = pos.get("overnight_quantity", 0)
 
-    if df.empty:
-        return 0
+        # Derive overnight avg from total historical sells/buys
+        # For short carry: position was built by selling → use total sell_value/sell_qty
+        # For long carry: position was built by buying → use total buy_value/buy_qty
+        total_buy_qty   = pos.get("buy_quantity", 0)
+        total_sell_qty  = pos.get("sell_quantity", 0)
+        total_buy_value = pos.get("buy_value", 0.0)
+        total_sell_value= pos.get("sell_value", 0.0)
 
-    # Normalize fields
-    df['symbol'] = df['tradingsymbol']
-    df['type'] = df['transaction_type']
-    df['qty'] = df['quantity']
-    df['price'] = df.get('average_price', df.get('price'))
-    df['time'] = df.get('fill_timestamp', df.get('order_timestamp'))
+        day_buy_avg  = day_buy_value  / day_buy_qty  if day_buy_qty  else 0.0
+        day_sell_avg = day_sell_value / day_sell_qty if day_sell_qty else 0.0
 
-    df = df.sort_values(by='time')
+        # ── Carry-forward short (overnight_qty < 0) ───────────────────────────
+        if overnight_qty < 0:
+            # overnight avg = avg price at which the carry short was built
+            # = (total sells - today's sells) / (total sell qty - today's sell qty)
+            carry_sell_qty   = total_sell_qty - day_sell_qty
+            carry_sell_value = total_sell_value - day_sell_value
+            overnight_avg    = carry_sell_value / carry_sell_qty if carry_sell_qty else 0.0
 
-    total_realised = 0
+            # net buys closing the short (buys in excess of fresh shorts added today)
+            net_cover        = day_buy_qty - day_sell_qty
+            carry_closed_qty = max(0, min(net_cover, abs(overnight_qty)))
+            carry_realised   = carry_closed_qty * (overnight_avg - day_buy_avg)
 
-    # 🔥 KEY FIX: process per symbol
-    for symbol, group in df.groupby('symbol'):
+        # ── Carry-forward long (overnight_qty > 0) ────────────────────────────
+        elif overnight_qty > 0:
+            carry_buy_qty   = total_buy_qty - day_buy_qty
+            carry_buy_value = total_buy_value - day_buy_value
+            overnight_avg   = carry_buy_value / carry_buy_qty if carry_buy_qty else 0.0
 
-        open_positions = []
-        realised_pnl = 0
+            net_unwind       = day_sell_qty - day_buy_qty
+            carry_closed_qty = max(0, min(net_unwind, overnight_qty))
+            carry_realised   = carry_closed_qty * (day_sell_avg - overnight_avg)
 
-        for _, row in group.iterrows():
-            trade_type = row['type']
-            qty = int(row['qty'])
-            price = float(row['price'])
+        else:
+            carry_closed_qty = 0
+            carry_realised   = 0.0
 
-            if trade_type == 'BUY':
-                while qty > 0 and open_positions and open_positions[0]['type'] == 'SELL':
-                    pos = open_positions[0]
-                    matched_qty = min(qty, pos['qty'])
+        # ── Intraday squared off ──────────────────────────────────────────────
+        intraday_buy_qty    = max(0, day_buy_qty  - max(0, -overnight_qty))
+        intraday_sell_qty   = max(0, day_sell_qty - max(0,  overnight_qty))
+        intraday_closed_qty = min(intraday_buy_qty, intraday_sell_qty)
+        intraday_realised   = intraday_closed_qty * (day_sell_avg - day_buy_avg) if intraday_closed_qty else 0.0
 
-                    realised_pnl += (pos['price'] - price) * matched_qty
+        realised_pnl = carry_realised + intraday_realised
 
-                    pos['qty'] -= matched_qty
-                    qty -= matched_qty
+        if realised_pnl == 0.0:
+            continue
 
-                    if pos['qty'] == 0:
-                        open_positions.pop(0)
+        results.append({
+            "tradingsymbol":       pos["tradingsymbol"],
+            "product":             pos["product"],
+            "overnight_qty":       overnight_qty,
+            "overnight_avg":       round(overnight_avg, 2),
+            "carry_closed_qty":    carry_closed_qty,
+            "intraday_closed_qty": intraday_closed_qty,
+            "carry_realised":      round(carry_realised, 2),
+            "intraday_realised":   round(intraday_realised, 2),
+            "realised_pnl":        round(realised_pnl, 2),
+        })
 
-                if qty > 0:
-                    open_positions.append({'type': 'BUY', 'qty': qty, 'price': price})
+        total_realised_pnl += realised_pnl
 
-            elif trade_type == 'SELL':
-                while qty > 0 and open_positions and open_positions[0]['type'] == 'BUY':
-                    pos = open_positions[0]
-                    matched_qty = min(qty, pos['qty'])
-
-                    realised_pnl += (price - pos['price']) * matched_qty
-
-                    pos['qty'] -= matched_qty
-                    qty -= matched_qty
-
-                    if pos['qty'] == 0:
-                        open_positions.pop(0)
-
-                if qty > 0:
-                    open_positions.append({'type': 'SELL', 'qty': qty, 'price': price})
-
-        total_realised += realised_pnl
-
-    return total_realised
-
+    return round(total_realised_pnl, 2)    
 
 ######## Strategy 1: Sell both CE and PE @<=15
 # No SL, only Mean reversion(averaging) to be applied for leg with -ve MTM
@@ -2722,7 +2733,14 @@ for kiteuser in kite_users:
     df_pos = get_positions(kiteuser)
     trades = kiteuser["kite_object"].trades()
     realised_pnl = calculate_realised_pnl(trades)
-    iLog(f"[{kiteuser['userid']}]| Total MTM: {round(sum(df_pos.mtm),2)} Todays P\\L: {round(realised_pnl,2)} \nPositions:\n {df_pos[['tradingsymbol', 'quantity', 'mtm']]}",True,True)
+
+    # Calude code
+    positions = kiteuser["kite_object"].positions()["net"]
+    realised_pnl_claude = calculate_realised_pnl(positions)
+
+    print(f"realised_pnl_claude={realised_pnl_claude}")
+
+    # iLog(f"[{kiteuser['userid']}]| Total MTM: {round(sum(df_pos.mtm),2)} Todays P\\L: {round(realised_pnl,2)} \nPositions:\n {df_pos[['tradingsymbol', 'quantity', 'mtm']]}",True,True)
 
 if dow==delete_old_log_files_dow:  # Monday
     delete_old_log_files(log_dir="./log", days=delete_old_log_files_days)  # Delete old log files every monday for the last 30 days
