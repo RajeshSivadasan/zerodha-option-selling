@@ -24,7 +24,7 @@
 #TODO book_profit_PERC to be revisited for Buy
 #TODO Bear Call Spread implementation 
 
-version = "1.5.4.16w"
+version = "1.5.4.17w"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -2085,6 +2085,10 @@ def calculate_realised_pnl(positions):
 
         day_buy_avg  = day_buy_value  / day_buy_qty  if day_buy_qty  else 0.0
         day_sell_avg = day_sell_value / day_sell_qty if day_sell_qty else 0.0
+
+        overnight_avg    = 0.0  # default
+        carry_closed_qty = 0
+        carry_realised   = 0.0
 
         # ── Carry-forward short (overnight_qty < 0) ───────────────────────────
         if overnight_qty < 0:
