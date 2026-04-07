@@ -2740,11 +2740,9 @@ for kiteuser in kite_users:
 
     # Calude code
     positions = kiteuser["kite_object"].positions()["net"]
-    realised_pnl_claude = calculate_realised_pnl(positions)
+    realised_pnl = calculate_realised_pnl(positions)
 
-    print(f"realised_pnl_claude={realised_pnl_claude}")
-
-    # iLog(f"[{kiteuser['userid']}]| Total MTM: {round(sum(df_pos.mtm),2)} Todays P\\L: {round(realised_pnl,2)} \nPositions:\n {df_pos[['tradingsymbol', 'quantity', 'mtm']]}",True,True)
+    iLog(f"[{kiteuser['userid']}]| Total MTM: {round(sum(df_pos.mtm),2)} Todays P\\L: {round(realised_pnl,2)} \nPositions:\n {df_pos[['tradingsymbol', 'quantity', 'mtm']]}",True,True)
 
 if dow==delete_old_log_files_dow:  # Monday
     delete_old_log_files(log_dir="./log", days=delete_old_log_files_days)  # Delete old log files every monday for the last 30 days
