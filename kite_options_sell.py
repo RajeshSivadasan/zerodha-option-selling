@@ -992,7 +992,7 @@ def place_BSE_option_orders_fixed(kiteuser):
         place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')    # 150.0,1
 
 
-def place_order(kiteuser,tradingsymbol,qty,limit_price=0.0,transaction_type="SELL",order_type="LIMIT",tag="kite_options_sell",exchange="NFO"):
+def place_order(kiteuser,tradingsymbol,qty,limit_price=0.0,transaction_type="SELL",order_type="LIMIT",tag="kite_options_sell",exchange="NFO",market_protection=-1):
     
 
     kite_obj = kiteuser["kite_object"]
@@ -1028,7 +1028,8 @@ def place_order(kiteuser,tradingsymbol,qty,limit_price=0.0,transaction_type="SEL
                             order_type=order_type,
                             price=limit_price,
                             validity="DAY",
-                            tag=tag )
+                            tag=tag,
+                            market_protection=market_protection) 
 
         iLog(f"[{kiteuser['userid']}]| place_order(): Order Placed. order_id={order_id}",True)
         return order_id
@@ -1128,7 +1129,7 @@ def get_positions(kiteuser,exchange='BOTH'):
         # print(f"dict_positions:\n {dict_positions}")
         if len(dict_positions)>0:
 
-            # pd.DataFrame(dict_positions).to_csv(f"{kiteuser['userid']}_positions.csv", index=False)  # For debugging, can be removed later
+            # pd.DataFrame(dict_positions).to_csv(f"{kiteuser['userid']}_{datetime.date.today().strftime('%Y%m%d')}_positions.csv", index=False)  # For debugging, can be removed later
 
             df_pos = pd.DataFrame(dict_positions)[['tradingsymbol', 'exchange', 'instrument_token','quantity','sell_quantity','sell_value','buy_value','last_price','multiplier','average_price','realised']]
 
@@ -1175,7 +1176,7 @@ def strategy1():
     Place far CE and PE fixed orders for BSE/NSE options based on the day of week
     '''
     
-    iLog(f"strategy1(): Far OTM Strangle")
+    iLog(f"strategy1(): Far OTM Strangle, dow={dow}")
     
     # Check day of week
     if str(dow) in sensex_trade_days:  # Monday, Tuesday
@@ -2503,6 +2504,10 @@ if curr_expiry_date == datetime.date.today():
     df = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry==next_expiry_date) ]
 else:
     df = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry==curr_expiry_date) ]
+
+if df.shape[0]==0:
+    iLog(strmsgSuffix + "Error. No Nifty options found for trading as per expiry dates. Check holiday dates. Exiting the program.",True,True)
+    sys.exit(0)
 
 df_BFO = df_BFO[ (df_BFO.segment=='BFO-OPT')  & (df_BFO.name=='SENSEX') & (df_BFO.expiry==curr_expiry_date_BFO) ]  
 
