@@ -2612,40 +2612,43 @@ for name, value in list(global_vars.items()):
 # Conditions to place orders at market opening:
 # High Gap up or down +/- 200 points => nifty tends to fill the gap
 # Gap up or down +/- < 50 => Nifty can move either side, use medium qty
-
 ########################################################
-if mkt_opn_orders_enabled_global==1:
-    iLog(strmsgSuffix + "Placing Market Open Orders as per settings.",True)
-    #Get Nifty LTP and change points from previous day close
-    nifty_ltp, nifty_change_points = get_nifty_price_change()
+if str(dow) in nifty_trade_days:
+    iLog(strmsgSuffix + f"Todays value is in nifty_trade_days {nifty_trade_days}. Market open orders will not be placed.",True)
+    pass
+else:
+    if mkt_opn_orders_enabled_global==1:
+        iLog(strmsgSuffix + "Placing Market Open Orders as per settings.",True)
+        #Get Nifty LTP and change points from previous day close
+        nifty_ltp, nifty_change_points = get_nifty_price_change()
 
-    # nifty_change_points = 90
+        # nifty_change_points = 90
 
-    # Identify ITM strikes
-    ts_ce = df[(df.strike==nifty_atm-50) & (df.instrument_type=='CE')].tradingsymbol.values[0]
-    ts_pe = df[(df.strike==nifty_atm+50) & (df.instrument_type=='PE')].tradingsymbol.values[0]
+        # Identify ITM strikes
+        ts_ce = df[(df.strike==nifty_atm-50) & (df.instrument_type=='CE')].tradingsymbol.values[0]
+        ts_pe = df[(df.strike==nifty_atm+50) & (df.instrument_type=='PE')].tradingsymbol.values[0]
 
-    # To be removed later, just for testing
-    iLog(strmsgSuffix + f"Nifty change points at market open = {nifty_change_points} and ITM strikes are CE: {ts_ce} and PE: {ts_pe}",True)
+        # To be removed later, just for testing
+        iLog(strmsgSuffix + f"Nifty change points at market open = {nifty_change_points} and ITM strikes are CE: {ts_ce} and PE: {ts_pe}",True)
 
-    
-    mkt_opn_orders_enabled_users = [kiteuser for kiteuser in kite_users if kiteuser['mkt_opn_orders_enabled'] == 1]    
+        
+        mkt_opn_orders_enabled_users = [kiteuser for kiteuser in kite_users if kiteuser['mkt_opn_orders_enabled'] == 1]    
 
-    
-    # Wait till it is just before market open
-    while float(datetime.datetime.now().strftime("%H%M%S.%f")[:-3]) < 91459.900:
-        pass
-    
+        
+        # Wait till it is just before market open
+        while float(datetime.datetime.now().strftime("%H%M%S.%f")[:-3]) < 91459.900:
+            pass
+        
 
-    # Run in parallel for all users who have enabled market open orders
-    with concurrent.futures.ThreadPoolExecutor(max_workers=len(kite_users)) as executor:
-        futures = {executor.submit(market_open_orders, kiteuser, nifty_change_points, ts_ce, ts_pe): kiteuser for kiteuser in mkt_opn_orders_enabled_users}
-        for future in concurrent.futures.as_completed(futures):
-            kiteuser = futures[future]
-            try:
-                future.result()
-            except Exception as e:
-                iLog(f"[{kiteuser['userid']}]| Exception '{e}' occured while processing market_open_orders() in parallel.", True)
+        # Run in parallel for all users who have enabled market open orders
+        with concurrent.futures.ThreadPoolExecutor(max_workers=len(kite_users)) as executor:
+            futures = {executor.submit(market_open_orders, kiteuser, nifty_change_points, ts_ce, ts_pe): kiteuser for kiteuser in mkt_opn_orders_enabled_users}
+            for future in concurrent.futures.as_completed(futures):
+                kiteuser = futures[future]
+                try:
+                    future.result()
+                except Exception as e:
+                    iLog(f"[{kiteuser['userid']}]| Exception '{e}' occured while processing market_open_orders() in parallel.", True)
 
 
 
