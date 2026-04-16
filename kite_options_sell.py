@@ -18,13 +18,10 @@
 # 1.5.4 Restricted Level 1 market orders only for risk profile H and M 
 # 1.5.4.9w Added Bull Call Spread strategy to be triggered on Monday only
 
-#TODO FIX P/L calculation logic
-#TODO Gap up to be addressed by mean reversion logic
-#TODO Buy Longs before creating shorts for Margin benefits, may be applicable for High Risk profile with higher premium
 #TODO book_profit_PERC to be revisited for Buy
 #TODO Bear Call Spread implementation 
 
-version = "1.5.4.17w"
+version = "1.5.4.19w"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -1019,7 +1016,7 @@ def place_order(kiteuser,tradingsymbol,qty,limit_price=0.0,transaction_type="SEL
     # If not virtual trade, execute order on exchange
     # kite_obj.EXCHANGE_NFO
     try:
-        order_id = kiteuser["kite_object"].place_order(variety=kite_obj.VARIETY_REGULAR,
+        order_id = kite_obj.place_order(variety=kite_obj.VARIETY_REGULAR,
                             exchange=exchange,
                             tradingsymbol=tradingsymbol,
                             transaction_type=transaction_type,
@@ -1768,31 +1765,42 @@ def buy_sell_futures():
                 )
 
 
-def market_open_orders(kiteuser,nifty_change_points):
+def market_open_orders(kiteuser,nifty_change_points,ts_ce,ts_pe):
     '''
-    Place orders at market open based on the settings in the .ini file
+    Place orders at market open based on the settings in the .ini file.
+    Note: Only ITM orders are allowed within the first 1 min 
     '''
     strMsgSuffix = "market_open_orders():"
     iLog(strMsgSuffix)
 
-    if nifty_change_points>0:
-        # Call Sell - OTM 100
-        pass
-    elif nifty_change_points<0:
-        # Put Sell - OTM 50
-        pass
+
+    ltp_data = kite.ltp(["NFO:"+ts_ce, "NFO:"+ts_pe])
+    ltp_ce, ltp_pe = ltp_data["NFO:"+ts_ce]['last_price'], ltp_data["NFO:"+ts_pe]['last_price']
+
+    # if nifty_change_points>0:
+    #     # Call Sell - OTM 100
+    #     pass
+    # elif nifty_change_points<0:
+    #     # Put Sell - OTM 50
+    #     pass
 
     if (abs(nifty_change_points) < 50):
-        # OTM 200 PE and CE Sell
-        pass
+        #PE and CE Sell
+        place_order(kiteuser, ts_ce, kiteuser['mkt_opn_orders_nifty_ce_lot']*nifty_opt_per_lot_qty)
+        place_order(kiteuser, ts_pe, kiteuser['mkt_opn_orders_nifty_pe_lot']*nifty_opt_per_lot_qty)
+
+        place_order(kiteuser, ts_ce, kiteuser['mkt_opn_orders_nifty_ce2_lot']*nifty_opt_per_lot_qty,round(ltp_ce)+70)
+        place_order(kiteuser, ts_pe, kiteuser['mkt_opn_orders_nifty_pe2_lot']*nifty_opt_per_lot_qty,round(ltp_pe)+70)
+
+
     elif abs(nifty_change_points) > mkt_opn_orders_gap_points:
         # Call Sell - OTM 100
         if nifty_change_points > 0:
-            pass
+            place_order(kiteuser, ts_ce, kiteuser['mkt_opn_orders_nifty_ce3_lot']*nifty_opt_per_lot_qty)
         else:
             # Put Sell - OTM 50
-            pass    
-
+            place_order(kiteuser, ts_pe, kiteuser['mkt_opn_orders_nifty_pe3_lot']*nifty_opt_per_lot_qty)
+    
 
 def on_connect(ws, response):
     '''on connect callback'''
@@ -1939,7 +1947,7 @@ def check_gamma_blast(nifty_sensex):
     '''
     Check for gamma blast conditions and place orders accordingly
     '''
-    global trade_taken, trade_side,lst_gamma_tokens, SPOT_TOKEN, gamma_atm_call_token, gamma_atm_put_token, spot_samples, call_samples, put_samples
+    global trade_taken, trade_side,lst_gamma_tokens, SPOT_TOKEN, gamma_atm_call_token, gamma_atm_put_token, spot_samples, call_samples, put_samples, df_gamma_ce, df_gamma_pe
     
       
     strmsgSuffix = "[ROOT99]| check_gamma_blast():"
@@ -1964,8 +1972,10 @@ def check_gamma_blast(nifty_sensex):
             df_gamma_ce = df_BFO[ (df_BFO.strike==index_atm) & (df_BFO.instrument_type=='CE') ]
             df_gamma_pe = df_BFO[ (df_BFO.strike==index_atm) & (df_BFO.instrument_type=='PE') ]
             
+        pd.set_option('display.max_columns', None)
         iLog(strmsgSuffix + f"index_atm={index_atm} df_gamma_ce={df_gamma_ce} df_gamma_pe={df_gamma_pe}")
-        
+        pd.reset_option('display.max_columns')
+
         gamma_atm_call_token = int(df_gamma_ce.iloc[0,0])
         gamma_atm_put_token = int(df_gamma_pe.iloc[0,0])
         lst_gamma_tokens = [SPOT_TOKEN, gamma_atm_call_token, gamma_atm_put_token]
@@ -2048,7 +2058,9 @@ def expiry_spike_strategy(nifty_sensex):
     df_opt_ce = df_opt[(df_opt.type=='CE') & (df_opt.last_price==df_opt[(df_opt.type=='CE') & (df_opt.last_price<=ltp)].last_price.max())]
     df_opt_pe = df_opt[(df_opt.type=='PE') & (df_opt.last_price==df_opt[(df_opt.type=='PE') & (df_opt.last_price<=ltp)].last_price.max())]
     
-    iLog(strMsgSuffix + f"Options filtered for expiry spike strategy: CE - {df_opt_ce}, PE - {df_opt_pe}")
+    pd.set_option('display.max_columns', None)
+    iLog(strMsgSuffix + f"Options filtered for expiry spike strategy: CE :\n{df_opt_ce}\n PE :\n{df_opt_pe}")
+    pd.reset_option('display.max_columns')
 
     for kiteuser in kite_users:
         if kiteuser['expiry_spike_strategy_enabled']==1:
@@ -2258,7 +2270,7 @@ interval_seconds = int(cfg.get("info", "interval_seconds"))   # 30
 next_week_expiry_days = list(map(int,cfg.get("info", "next_week_expiry_days").split(",")))
 
 # Get lot qty 
-nifty_opt_per_lot_qty = int(cfg.get("info", "nifty_opt_per_lot_qty"))   # 75
+nifty_opt_per_lot_qty = int(cfg.get("info", "nifty_opt_per_lot_qty"))   # 65
 sensex_opt_per_lot_qty = int(cfg.get("info", "sensex_opt_per_lot_qty"))
 
 nifty_avg_margin_req_per_lot = int(cfg.get("info", "nifty_avg_margin_req_per_lot"))
@@ -2388,6 +2400,8 @@ for section in cfg.sections():
         user['mkt_opn_orders_nifty_pe_lot'] = int(cfg.get(section, "mkt_opn_orders_nifty_pe_lot"))
         user['mkt_opn_orders_nifty_ce2_lot'] = int(cfg.get(section, "mkt_opn_orders_nifty_ce2_lot"))
         user['mkt_opn_orders_nifty_pe2_lot'] = int(cfg.get(section, "mkt_opn_orders_nifty_pe2_lot"))
+        user['mkt_opn_orders_nifty_ce3_lot'] = int(cfg.get(section, "mkt_opn_orders_nifty_ce3_lot"))
+        user['mkt_opn_orders_nifty_pe3_lot'] = int(cfg.get(section, "mkt_opn_orders_nifty_pe3_lot"))
         user['trade_futures'] = int(cfg.get(section, "trade_futures"))   # 0/1
         user['nifty_call_sprd_enabled'] = int(cfg.get(section, "nifty_call_sprd_enabled"))   # 0/1
         user['expiry_spike_strategy_enabled'] = int(cfg.get(section, "expiry_spike_strategy_enabled"))   # 0/1
@@ -2553,6 +2567,8 @@ lst_nifty_opt = df[((df.strike>=nifty_atm-2000) & (df.strike<=nifty_atm+2000)) ]
 lst_sensex_opt = df_BFO[ ((df_BFO.strike>=sensex_atm-4000) & (df_BFO.strike<=sensex_atm+4000)) ].tradingsymbol.apply(lambda x:'BFO:'+x).tolist()
 
 
+
+
 if not lst_nifty_opt and str(dow) in nifty_trade_days:
     iLog(strmsgSuffix + "Error. No Nifty options found for trading. Exiting the program.",True,True)
     sys.exit(0)
@@ -2562,7 +2578,7 @@ if not lst_sensex_opt and str(dow) in sensex_trade_days:
     sys.exit(0) 
 
 # Print all global variables and their values
-primitive_and_structures = (int, float, bool, str, dict, list, set, tuple)  # , pd.DataFrame
+primitive_and_structures = (int, float, bool, str, dict, list, set, tuple, datetime.date)  # , pd.DataFrame
 
 iLog(strmsgSuffix + "Global Variables and their values:")
 global_vars = globals()
@@ -2582,7 +2598,7 @@ for name, value in list(global_vars.items()):
 # # book_profit_PERC(kite_users[0],perc=10)
 # adjust_orders()
 # buy_sell_futures()
-# expiry_spike_strategy("NIFTY")
+# expiry_spike_strategy("SENSEX")
 
 # get_options()
 # print("Test Complete")
@@ -2592,7 +2608,11 @@ for name, value in list(global_vars.items()):
 
 ########################################################
 # Code block to place orders at immediate market opening
-# This needs to be placed by 
+# This needs to be placed in parallel
+# Conditions to place orders at market opening:
+# High Gap up or down +/- 200 points => nifty tends to fill the gap
+# Gap up or down +/- < 50 => Nifty can move either side, use medium qty
+
 ########################################################
 if mkt_opn_orders_enabled_global==1:
     iLog(strmsgSuffix + "Placing Market Open Orders as per settings.",True)
@@ -2601,13 +2621,31 @@ if mkt_opn_orders_enabled_global==1:
 
     # nifty_change_points = 90
 
-    # if gap is greater than 100 points or less than 50 points
-    if (abs(nifty_change_points) < 30) or (abs(nifty_change_points) > mkt_opn_orders_gap_points):
-        # OTM 200 PE and CE Sell
-        for kiteuser in kite_users:
-            if kiteuser['mkt_opn_orders_enabled']==1:
-                market_open_orders(kiteuser, nifty_change_points)
+    # Identify ITM strikes
+    ts_ce = df[(df.strike==nifty_atm-50) & (df.instrument_type=='CE')].tradingsymbol.values[0]
+    ts_pe = df[(df.strike==nifty_atm+50) & (df.instrument_type=='PE')].tradingsymbol.values[0]
 
+    # To be removed later, just for testing
+    iLog(strmsgSuffix + f"Nifty change points at market open = {nifty_change_points} and ITM strikes are CE: {ts_ce} and PE: {ts_pe}",True)
+
+    
+    mkt_opn_orders_enabled_users = [kiteuser for kiteuser in kite_users if kiteuser['mkt_opn_orders_enabled'] == 1]    
+
+    
+    # Wait till it is just before market open
+    while float(datetime.datetime.now().strftime("%H%M%S.%f")[:-3]) < 91459.900:
+        pass
+    
+
+    # Run in parallel for all users who have enabled market open orders
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(kite_users)) as executor:
+        futures = {executor.submit(market_open_orders, kiteuser, nifty_change_points, ts_ce, ts_pe): kiteuser for kiteuser in mkt_opn_orders_enabled_users}
+        for future in concurrent.futures.as_completed(futures):
+            kiteuser = futures[future]
+            try:
+                future.result()
+            except Exception as e:
+                iLog(f"[{kiteuser['userid']}]| Exception '{e}' occured while processing market_open_orders() in parallel.", True)
 
 
 
@@ -2620,6 +2658,7 @@ nxt_1min = time.time() + 60
 nxt_2min = time.time() + (2 * 60) 
 nxt_5min = time.time() + (5 * 60)
 nxt_1hr = time.time() + (60 * 60)
+
 
 # Process as per start and end of market timing
 while cur_HHMM > 913 and cur_HHMM < 1531:
