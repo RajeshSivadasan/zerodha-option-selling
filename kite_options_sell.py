@@ -21,7 +21,7 @@
 #TODO book_profit_PERC to be revisited for Buy
 #TODO Bear Call Spread implementation 
 
-version = "1.5.4.19w"
+version = "1.5.4.20w"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -2076,86 +2076,89 @@ def expiry_spike_strategy(nifty_sensex):
                 place_order(kiteuser, df_opt_pe.iloc[0].name, qty2, ltp2, exchange=exchange)
                 place_order(kiteuser, df_opt_pe.iloc[0].name, qty3, ltp3, exchange=exchange)
   
-
 def calculate_realised_pnl(positions):
     total_realised_pnl = 0.0
     results = []
 
     for pos in positions:
+        # Day trade data
         day_buy_qty    = pos.get("day_buy_quantity", 0)
         day_sell_qty   = pos.get("day_sell_quantity", 0)
         day_buy_value  = pos.get("day_buy_value", 0.0)
         day_sell_value = pos.get("day_sell_value", 0.0)
+        
+        # Position at start of day
         overnight_qty  = pos.get("overnight_quantity", 0)
 
-        # Derive overnight avg from total historical sells/buys
-        # For short carry: position was built by selling → use total sell_value/sell_qty
-        # For long carry: position was built by buying → use total buy_value/buy_qty
+        # Historical/Total data to derive opening average
         total_buy_qty   = pos.get("buy_quantity", 0)
         total_sell_qty  = pos.get("sell_quantity", 0)
         total_buy_value = pos.get("buy_value", 0.0)
         total_sell_value= pos.get("sell_value", 0.0)
 
+        # Calculate day averages
         day_buy_avg  = day_buy_value  / day_buy_qty  if day_buy_qty  else 0.0
         day_sell_avg = day_sell_value / day_sell_qty if day_sell_qty else 0.0
 
-        overnight_avg    = 0.0  # default
+        overnight_avg    = 0.0
         carry_closed_qty = 0
         carry_realised   = 0.0
-
-        # ── Carry-forward short (overnight_qty < 0) ───────────────────────────
-        if overnight_qty < 0:
-            # overnight avg = avg price at which the carry short was built
-            # = (total sells - today's sells) / (total sell qty - today's sell qty)
+        
+        # 1. Handle Carry-forward closing
+        if overnight_qty < 0:  # Overnight Short
+            # Calculate average price at which the short was built
             carry_sell_qty   = total_sell_qty - day_sell_qty
             carry_sell_value = total_sell_value - day_sell_value
             overnight_avg    = carry_sell_value / carry_sell_qty if carry_sell_qty else 0.0
-
-            # net buys closing the short (buys in excess of fresh shorts added today)
-            net_cover        = day_buy_qty - day_sell_qty
-            carry_closed_qty = max(0, min(net_cover, abs(overnight_qty)))
+            
+            # FIFO: First buys cover the overnight short
+            carry_closed_qty = min(day_buy_qty, abs(overnight_qty))
             carry_realised   = carry_closed_qty * (overnight_avg - day_buy_avg)
+            
+            # Quantities remaining for intraday matching
+            remaining_buy_qty  = max(0, day_buy_qty - carry_closed_qty)
+            remaining_sell_qty = day_sell_qty
 
-        # ── Carry-forward long (overnight_qty > 0) ────────────────────────────
-        elif overnight_qty > 0:
+        elif overnight_qty > 0:  # Overnight Long
+            # Calculate average price at which the long was built
             carry_buy_qty   = total_buy_qty - day_buy_qty
             carry_buy_value = total_buy_value - day_buy_value
             overnight_avg   = carry_buy_value / carry_buy_qty if carry_buy_qty else 0.0
-
-            net_unwind       = day_sell_qty - day_buy_qty
-            carry_closed_qty = max(0, min(net_unwind, overnight_qty))
+            
+            # FIFO: First sells unwind the overnight long
+            carry_closed_qty = min(day_sell_qty, overnight_qty)
             carry_realised   = carry_closed_qty * (day_sell_avg - overnight_avg)
+            
+            # Quantities remaining for intraday matching
+            remaining_buy_qty  = day_buy_qty
+            remaining_sell_qty = max(0, day_sell_qty - carry_closed_qty)
+            
+        else:  # No overnight position
+            remaining_buy_qty  = day_buy_qty
+            remaining_sell_qty = day_sell_qty
 
-        else:
-            carry_closed_qty = 0
-            carry_realised   = 0.0
-
-        # ── Intraday squared off ──────────────────────────────────────────────
-        intraday_buy_qty    = max(0, day_buy_qty  - max(0, -overnight_qty))
-        intraday_sell_qty   = max(0, day_sell_qty - max(0,  overnight_qty))
-        intraday_closed_qty = min(intraday_buy_qty, intraday_sell_qty)
+        # 2. Handle Intraday matching
+        # Match remaining buys and sells after carry-forward is handled
+        intraday_closed_qty = min(remaining_buy_qty, remaining_sell_qty)
         intraday_realised   = intraday_closed_qty * (day_sell_avg - day_buy_avg) if intraday_closed_qty else 0.0
 
         realised_pnl = carry_realised + intraday_realised
-
-        if realised_pnl == 0.0:
-            continue
-
-        results.append({
-            "tradingsymbol":       pos["tradingsymbol"],
-            "product":             pos["product"],
-            "overnight_qty":       overnight_qty,
-            "overnight_avg":       round(overnight_avg, 2),
-            "carry_closed_qty":    carry_closed_qty,
-            "intraday_closed_qty": intraday_closed_qty,
-            "carry_realised":      round(carry_realised, 2),
-            "intraday_realised":   round(intraday_realised, 2),
-            "realised_pnl":        round(realised_pnl, 2),
-        })
-
         total_realised_pnl += realised_pnl
 
-    return round(total_realised_pnl, 2)    
+        if realised_pnl != 0.0:
+            results.append({
+                "tradingsymbol":       pos["tradingsymbol"],
+                "overnight_qty":       overnight_qty,
+                "overnight_avg":       round(overnight_avg, 2),
+                "carry_closed_qty":    carry_closed_qty,
+                "intraday_closed_qty": intraday_closed_qty,
+                "carry_realised":      round(carry_realised, 2),
+                "intraday_realised":   round(intraday_realised, 2),
+                "realised_pnl":        round(realised_pnl, 2),
+            })
+
+    return round(total_realised_pnl, 2)
+
 
 ######## Strategy 1: Sell both CE and PE @<=15
 # No SL, only Mean reversion(averaging) to be applied for leg with -ve MTM
