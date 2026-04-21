@@ -21,7 +21,7 @@
 #TODO book_profit_PERC to be revisited for Buy
 #TODO Bear Call Spread implementation 
 
-version = "1.5.4.20w"
+version = "1.5.4.21w"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -2075,6 +2075,7 @@ def expiry_spike_strategy(nifty_sensex):
                 place_order(kiteuser, df_opt_pe.iloc[0].name, qty1, ltp1, exchange=exchange)
                 place_order(kiteuser, df_opt_pe.iloc[0].name, qty2, ltp2, exchange=exchange)
                 place_order(kiteuser, df_opt_pe.iloc[0].name, qty3, ltp3, exchange=exchange)
+
   
 def calculate_realised_pnl(positions):
     total_realised_pnl = 0.0
@@ -2468,7 +2469,7 @@ if (str(curr_expiry_date_BFO) in exchange_holiday_dates) and (curr_expiry_date_B
 # Nifty Expiry 
 # if curr_expiry_date == datetime.date.today():
 
-# Semsex expiry
+# Sensex expiry
 # if curr_expiry_date_BFO == datetime.date.today():
 
 
@@ -2516,11 +2517,18 @@ iLog (strmsgSuffix + f"Far month Nifty Future Expiry: {df_nifty_futs.iloc[2]['ex
 
 df_gamma = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry==curr_expiry_date) ]
 
-if curr_expiry_date == datetime.date.today():
-    iLog (strmsgSuffix + f"Today is Nifty Expiry Day: {curr_expiry_date}. Using next week expiry date({next_expiry_date}) contracts for options.",True)
-    df = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry==next_expiry_date) ]
-else:
-    df = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry==curr_expiry_date) ]
+# Below code is commented to include both current and next week expiry contracts 
+# if curr_expiry_date == datetime.date.today():
+#     iLog (strmsgSuffix + f"Today is Nifty Expiry Day: {curr_expiry_date}. Using next week expiry date({next_expiry_date}) contracts for options.",True)
+#     df = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry==next_expiry_date) ]
+# else:
+#     df = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry==curr_expiry_date) ]
+
+# df = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry.isin([next_expiry_date, curr_expiry_date])) ]
+
+# Planning to go with current week expiry only
+df = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry==curr_expiry_date) ]
+
 
 if df.shape[0]==0:
     iLog(strmsgSuffix + "Error. No Nifty options found for trading as per expiry dates. Check holiday dates. Exiting the program.",True,True)
@@ -2533,7 +2541,8 @@ df_BFO = df_BFO[ (df_BFO.segment=='BFO-OPT')  & (df_BFO.name=='SENSEX') & (df_BF
 # concatenate the two dataframes
 df = pd.concat([df, df_BFO], ignore_index=True)
 
-# Get a dict of instrument_token and expiry for getting the expiry in the get_positions()
+# Get a dict of instrument_token and expiry for getting the expiry in the get_positions(); This was giving only the next week
+# expiry contracts hence expiry was getting set to Nan impacting the book_eod_process() not getting fired for the current expiry
 dict_token_expiry = df.set_index('instrument_token').to_dict()['expiry']
 
 # Get NIfty and BankNifty instrument data
@@ -2593,10 +2602,10 @@ for name, value in list(global_vars.items()):
 ################# Test Area Start #########################
 # strategy1()
 # for kiteuser in kite_users:
-#     place_BSE_option_orders_fixed(kiteuser)
-#     process_orders(kiteuser)
-#     place_NSE_option_orders_fixed(kiteuser)
-#     book_profit_eod(kiteuser) 
+    # place_BSE_option_orders_fixed(kiteuser)
+    # process_orders(kiteuser)
+    # place_NSE_option_orders_fixed(kiteuser)
+    # book_profit_eod(kiteuser) 
 # place_NSE_option_orders_fixed(kite_users[0])
 # # book_profit_PERC(kite_users[0],perc=10)
 # adjust_orders()
@@ -2616,42 +2625,46 @@ for name, value in list(global_vars.items()):
 # High Gap up or down +/- 200 points => nifty tends to fill the gap
 # Gap up or down +/- < 50 => Nifty can move either side, use medium qty
 ########################################################
+
+
 if str(dow) in nifty_trade_days:
-    iLog(strmsgSuffix + f"Todays value is in nifty_trade_days {nifty_trade_days}. Market open orders will not be placed.",True)
-    pass
+    market_open_ord_expiry = next_expiry_date
 else:
-    if mkt_opn_orders_enabled_global==1:
-        iLog(strmsgSuffix + "Placing Market Open Orders as per settings.",True)
-        #Get Nifty LTP and change points from previous day close
-        nifty_ltp, nifty_change_points = get_nifty_price_change()
+    market_open_ord_expiry = curr_expiry_date
 
-        # nifty_change_points = 90
 
-        # Identify ITM strikes
-        ts_ce = df[(df.strike==nifty_atm-50) & (df.instrument_type=='CE')].tradingsymbol.values[0]
-        ts_pe = df[(df.strike==nifty_atm+50) & (df.instrument_type=='PE')].tradingsymbol.values[0]
+if mkt_opn_orders_enabled_global==1:
+    iLog(strmsgSuffix + f"Placing Market Open Orders as per settings for expiry {market_open_ord_expiry}.",True)
+    #Get Nifty LTP and change points from previous day close
+    nifty_ltp, nifty_change_points = get_nifty_price_change()
 
-        # To be removed later, just for testing
-        iLog(strmsgSuffix + f"Nifty change points at market open = {nifty_change_points} and ITM strikes are CE: {ts_ce} and PE: {ts_pe}",True)
+    # nifty_change_points = 90
 
-        
-        mkt_opn_orders_enabled_users = [kiteuser for kiteuser in kite_users if kiteuser['mkt_opn_orders_enabled'] == 1]    
+    # Identify ITM strikes
+    ts_ce = df[(df.strike==nifty_atm-50) & (df.instrument_type=='CE') & (df.expiry==market_open_ord_expiry)].tradingsymbol.values[0]
+    ts_pe = df[(df.strike==nifty_atm+50) & (df.instrument_type=='PE') & (df.expiry==market_open_ord_expiry)].tradingsymbol.values[0]
 
-        
-        # Wait till it is just before market open
-        while float(datetime.datetime.now().strftime("%H%M%S.%f")[:-3]) < 91459.900:
-            pass
-        
+    # To be removed later, just for testing
+    iLog(strmsgSuffix + f"Nifty change points at market open = {nifty_change_points} and ITM strikes are CE: {ts_ce} and PE: {ts_pe}",True)
 
-        # Run in parallel for all users who have enabled market open orders
-        with concurrent.futures.ThreadPoolExecutor(max_workers=len(kite_users)) as executor:
-            futures = {executor.submit(market_open_orders, kiteuser, nifty_change_points, ts_ce, ts_pe): kiteuser for kiteuser in mkt_opn_orders_enabled_users}
-            for future in concurrent.futures.as_completed(futures):
-                kiteuser = futures[future]
-                try:
-                    future.result()
-                except Exception as e:
-                    iLog(f"[{kiteuser['userid']}]| Exception '{e}' occured while processing market_open_orders() in parallel.", True)
+    
+    mkt_opn_orders_enabled_users = [kiteuser for kiteuser in kite_users if kiteuser['mkt_opn_orders_enabled'] == 1]    
+
+    
+    # Wait till it is just before market open
+    while float(datetime.datetime.now().strftime("%H%M%S.%f")[:-3]) < 91459.900:
+        pass
+    
+
+    # Run in parallel for all users who have enabled market open orders
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(kite_users)) as executor:
+        futures = {executor.submit(market_open_orders, kiteuser, nifty_change_points, ts_ce, ts_pe): kiteuser for kiteuser in mkt_opn_orders_enabled_users}
+        for future in concurrent.futures.as_completed(futures):
+            kiteuser = futures[future]
+            try:
+                future.result()
+            except Exception as e:
+                iLog(f"[{kiteuser['userid']}]| Exception '{e}' occured while processing market_open_orders() in parallel.", True)
 
 
 
