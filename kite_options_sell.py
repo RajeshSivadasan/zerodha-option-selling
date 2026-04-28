@@ -21,7 +21,7 @@
 #TODO book_profit_PERC to be revisited for Buy
 #TODO Bear Call Spread implementation 
 
-version = "1.5.4.21w"
+version = "1.5.4.24w"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -69,6 +69,22 @@ import csv
 LOGINURL = "https://kite.zerodha.com/api/login"
 TWOFAURL = "https://kite.zerodha.com/api/twofa"
 
+# For Logging and send messages to Telegram
+def iLog(strMsg,sendTeleMsg=False,publishToChannel=False):
+    print(f"{datetime.datetime.now()}|{strMsg}",flush=True)
+    if sendTeleMsg :
+        try:
+            requests.get("https://api.telegram.org/"+strBotToken+"/sendMessage?chat_id="+strChatID+"&text="+strMsg)
+        except:
+            iLog("Telegram message failed."+strMsg)
+
+    if publishToChannel and channel_id:
+        try:
+            # strLogText = f"[{ORDER_TAG}]{strLogText}"
+            requests.get("https://api.telegram.org/"+strBotToken+"/sendMessage?chat_id="+channel_id+"&text="+strMsg)
+        except:
+            iLog("Telegram channel publish failed."+strMsg)
+
 def login_zerodha(user_id, password, totp, api_key, secret, tokpath):
 
     
@@ -85,18 +101,21 @@ def login_zerodha(user_id, password, totp, api_key, secret, tokpath):
             request_id = session_post["data"]["request_id"]
             # iLog(f"{request_id=}")
         else:
-            raise ValueError("Request id is not found")
+            raise ValueError("Request id not found")
         
     except ValueError as ve:
         iLog(f"ValueError: {ve}")
-        sys.exit(1)  # Exit with a non-zero status code to indicate an error
+        # sys.exit(1)  # Exit with a non-zero status code to indicate an error
+        return None
     except requests.RequestException as re:
         iLog(f"RequestException: {re}")
-        sys.exit(1)
+        # sys.exit(1)
+        return None  # Return None to indicate failure in login
     except Exception as e:
         # Handle other unexpected exceptions
         iLog(f"An unexpected error occurred: {e}")
-        sys.exit(1)
+        # sys.exit(1)
+        return None  # Return None to indicate failure in login
 
     try:
         # Generate a TOTP token
@@ -138,11 +157,13 @@ def login_zerodha(user_id, password, totp, api_key, secret, tokpath):
     except ValueError as value_error:
         # Handle the case where the request token is not found
         iLog(f"ValueError: {value_error}")
-        sys.exit(1)
+        # sys.exit(1)
+        return None
     except Exception as e:
         # Handle other unexpected exceptions
         iLog(f"An unexpected error occurred: {e}")
-        sys.exit(1)
+        # sys.exit(1)
+        return None
 
     try:
         kite = KiteConnect(api_key=api_key)
@@ -162,25 +183,9 @@ def login_zerodha(user_id, password, totp, api_key, secret, tokpath):
     except Exception as e:
         # Handle any unexpected exceptions
         iLog(f"when generating session: {e}")
-        sys.exit(1)
+        # sys.exit(1)
+        return None  # Return None to indicate failure in generating session
 # -- For API Based Login -----------------
-
-
-# For Logging and send messages to Telegram
-def iLog(strMsg,sendTeleMsg=False,publishToChannel=False):
-    print(f"{datetime.datetime.now()}|{strMsg}",flush=True)
-    if sendTeleMsg :
-        try:
-            requests.get("https://api.telegram.org/"+strBotToken+"/sendMessage?chat_id="+strChatID+"&text="+strMsg)
-        except:
-            iLog("Telegram message failed."+strMsg)
-
-    if publishToChannel and channel_id:
-        try:
-            # strLogText = f"[{ORDER_TAG}]{strLogText}"
-            requests.get("https://api.telegram.org/"+strBotToken+"/sendMessage?chat_id="+channel_id+"&text="+strMsg)
-        except:
-            iLog("Telegram channel publish failed."+strMsg)
 
 
 
@@ -226,106 +231,6 @@ def get_pivot_points(instrument_token):
     except Exception as ex:
         iLog(f"get_pivot_points(): Unable to fetch pivot points for token {instrument_token}. Error : {ex}")
         return {}
-
-
-def get_options(instrument_token=None):
-    ''' This is deprecated. Use get_options_NSE()/BSE() instead. For now hardcoded values are used for limits
-    Gets the call and put option in the global df objects (dict_nifty_ce, dict_nifty_pe, dict_nifty_opt_selected) 
-    for the required strike as per the parameters and and calculates pivot points for entry and exit
-    '''
-    global dict_nifty_ce, dict_nifty_pe, dict_nifty_opt_selected
-
-    
-    iLog(f"get_options(): instrument_token={instrument_token}")
-
-    # Get ltp for the list of filtered CE/PE strikes 
-    # print("lst_nifty_opt:")
-    # print(lst_nifty_opt)
-    
-    dict_nifty_opt_ltp = kite.ltp(lst_nifty_opt)
-
-    # Convert the option ltp dict to dataframe for filtering option
-    df_nifty_opt = pd.DataFrame.from_dict(dict_nifty_opt_ltp,orient='index')
-
-    df_nifty_opt['type']= df_nifty_opt.index.str[-2:]               # Create type column
-    df_nifty_opt['tradingsymbol'] = df_nifty_opt.index.str[4:]      # Create tradingsymbol column
-
-    # print("df_nifty_opt:=")
-    # print(df_nifty_opt)
-
-    if instrument_token is None:
-        nifty_ce_max_price_limit=30.0
-        nifty_pe_max_price_limit=10.0
-        # Check if we can use Dask to parallelize the operations
-        # If no instrument token passed then get default options for both CE and PE
-        # Get the CE/PE instrument data(instrument_token,last_price,type,symbol) where last_price is maximum but less than equal to option max price limit (e.g <=200)
-        df_nifty_opt_ce = df_nifty_opt[(df_nifty_opt.type=='CE') & (df_nifty_opt.last_price==df_nifty_opt[(df_nifty_opt.type=='CE') & (df_nifty_opt.last_price<=nifty_ce_max_price_limit)].last_price.max())]
-        df_nifty_opt_pe = df_nifty_opt[(df_nifty_opt.type=='PE') & (df_nifty_opt.last_price==df_nifty_opt[(df_nifty_opt.type=='PE') & (df_nifty_opt.last_price<=nifty_pe_max_price_limit)].last_price.max())]
-    
-        iLog(f"get_options(): Call selected is : {df_nifty_opt_ce.iloc[0,3]}({df_nifty_opt_ce.iloc[0,0]}) , last_price = {df_nifty_opt_ce.iloc[0,1]}")
-        iLog(f"get_options(): Put  selected is : {df_nifty_opt_pe.iloc[0,3]}({df_nifty_opt_pe.iloc[0,0]}) , last_price = {df_nifty_opt_pe.iloc[0,1]}")
-
-        # commented due to Futurewarning:Series.__getitem__ treating keys as positions is deprecated
-        # iLog(f"get_options(): Call selected is : {df_nifty_opt_ce.tradingsymbol[-1]}({df_nifty_opt_ce.instrument_token[-1]}) last_price = {df_nifty_opt_ce.last_price[-1]}")
-        # iLog(f"get_options(): Put  selected is : {df_nifty_opt_pe.tradingsymbol[-1]}({df_nifty_opt_pe.instrument_token[-1]}) last_price = {df_nifty_opt_pe.last_price[-1]}")
-
-
-        # Get CE Pivot Points
-        # instrument_token = str(df_nifty_opt_ce.instrument_token[-1])
-        instrument_token = str(df_nifty_opt_ce.iloc[0,0])
-        dict_pivot = get_pivot_points(instrument_token)
-        if dict_pivot:
-            dict_nifty_ce = dict_pivot
-            # update the ltp and tradingsymbol
-
-            # iLog("dict_nifty_ce:=",dict_nifty_ce)
-
-        else:
-            iLog(f"get_options(): Unable to get Pivot points for CE {instrument_token}")
-
-        dict_nifty_ce["last_price"] = kite.ltp(instrument_token)[instrument_token]['last_price']
-        dict_nifty_ce["tradingsymbol"] = df_nifty_opt_ce.iloc[0,3]
-        
-        # Get PE Pivot Points
-        instrument_token = str(df_nifty_opt_pe.iloc[0,0])
-        dict_pivot = get_pivot_points(instrument_token)
-        if dict_pivot:
-            dict_nifty_pe = dict_pivot
-            # update the ltp and tradingsymbol
-
-            # iLog("dict_nifty_ce:=",dict_nifty_ce)
-
-        else:
-            iLog(f"get_options(): Unable to get Pivot points for PE {instrument_token}")
-
-        dict_nifty_pe["last_price"] = kite.ltp(instrument_token)[instrument_token]['last_price']
-        dict_nifty_pe["tradingsymbol"] = df_nifty_opt_pe.iloc[0,3]
-
-    
-    else:
-        # # instrument can be of previous expiry
-        # Check instrument in the current expiry, if not found create dict 
-        df_nifty_opt_selected = df_nifty_opt[df_nifty_opt.instrument_token==instrument_token]
-        if df_nifty_opt_selected.empty:
-            iLog(f"get_options(): instrument_token {instrument_token} not found. Getting it from the main dataframe.")
-            df_nifty_opt_selected = df[df.instrument_token==instrument_token]
-            print("get_options(): df_nifty_opt_selected=")
-            print(df_nifty_opt_selected)
-        
-        # iLog(f"Call/Put selected is : {df_nifty_opt_selected.tradingsymbol[-1]}({df_nifty_opt_selected.instrument_token[-1]}) last_price = {df_nifty_opt_selected.last_price[-1]}")
-        # instrument_token = str(df_nifty_opt_selected.instrument_token[-1])
-
-
-        dict_pivot = get_pivot_points(instrument_token)
-        if dict_pivot:
-            dict_nifty_opt_selected = dict_pivot
-            # update the ltp and tradingsymbol
-            dict_nifty_opt_selected["last_price"] = kite.ltp(instrument_token)[str(instrument_token)]['last_price']
-            dict_nifty_opt_selected["tradingsymbol"] = df_nifty_opt_selected.tradingsymbol.values[0] 
-            # iLog("dict_nifty_ce:=",dict_nifty_ce)
-        
-        else:
-            iLog(f"get_options(): Unable to get Pivot points for selected CE/PE  {instrument_token}")
 
 
 def get_options_NSE(risk_profile):
@@ -1047,7 +952,7 @@ def process_orders(kiteuser,flg_place_orders=False):
     # 3. If existing positions:
     #       3.2 place orders for existing position if not already present based on pivot points higher leves (mean reversion)
     #       
-    strMsgSuffix = f"[{kiteuser['userid']}]| process_orders():" 
+    strMsgSuffix = f"[{kiteuser['userid']}]| process_orders(): auto_profit_booking={kiteuser['auto_profit_booking']}" 
     iLog(strMsgSuffix)
 
     mtm = 0
@@ -1057,7 +962,9 @@ def process_orders(kiteuser,flg_place_orders=False):
     df_pos = get_positions(kiteuser)
     # iLog(f"df_pos={df_pos}")
     
-    if abs(max(df_pos.quantity))<=1: return
+
+    if df_pos.quantity.abs().max()<=1: return
+    # if abs(max(df_pos.quantity))<=1: return
 
 
     # Check if profit/loss target achieved
@@ -1077,6 +984,7 @@ def process_orders(kiteuser,flg_place_orders=False):
         pass
     else:
         if kiteuser['auto_profit_booking'] == 1 :
+            df_pos = df_pos[df_pos.quantity.abs()>0]  # Consider only open positions for profit booking 
             book_profit_PERC(kiteuser,df_pos)
         else:
             iLog(strMsgSuffix+" Auto Profit booking disabled !")
@@ -1261,7 +1169,8 @@ def place_NSE_call_spread(kiteuser):
 
 def book_profit_PERC(kiteuser,df_pos):
     '''
-    Books profit based on the profit booking percentage settings. Takes position dataframe as the mandatory parameter
+    Books profit based on the profit booking percentage settings. Takes position dataframe as the mandatory parameter.
+    Called only when auto_profit_booking is enabled and profit_booking_type is not PIVOT
     '''
 
     strMsgSuffix = f"[{kiteuser['userid']}]| book_profit_PERC():"
@@ -1375,7 +1284,7 @@ def get_realtime_config():
 
 
 def get_pcr():
-    ''' Gets the current put call ratio for deciding market direction
+    ''' TODO: Gets the current put call ratio for deciding market direction
     '''
     pass
 
@@ -1786,6 +1695,7 @@ def market_open_orders(kiteuser,nifty_change_points,ts_ce,ts_pe):
 
     if (abs(nifty_change_points) < 50):
         #PE and CE Sell
+
         place_order(kiteuser, ts_ce, kiteuser['mkt_opn_orders_nifty_ce_lot']*nifty_opt_per_lot_qty)
         place_order(kiteuser, ts_pe, kiteuser['mkt_opn_orders_nifty_pe_lot']*nifty_opt_per_lot_qty)
 
@@ -1794,12 +1704,24 @@ def market_open_orders(kiteuser,nifty_change_points,ts_ce,ts_pe):
 
 
     elif abs(nifty_change_points) > mkt_opn_orders_gap_points:
-        # Call Sell - OTM 100
-        if nifty_change_points > 0:
+        if mkt_opn_ord_opt_typ_CE_PE_BOTH == "BOTH":
+            # Call Sell - OTM 100
+            if nifty_change_points > 0:
+                place_order(kiteuser, ts_ce, kiteuser['mkt_opn_orders_nifty_ce3_lot']*nifty_opt_per_lot_qty)
+            else:
+                # Put Sell - OTM 50
+                place_order(kiteuser, ts_pe, kiteuser['mkt_opn_orders_nifty_pe3_lot']*nifty_opt_per_lot_qty)
+        
+        elif mkt_opn_ord_opt_typ_CE_PE_BOTH == "CE":
+            # Call Sell - OTM 100
             place_order(kiteuser, ts_ce, kiteuser['mkt_opn_orders_nifty_ce3_lot']*nifty_opt_per_lot_qty)
-        else:
+        
+        elif mkt_opn_ord_opt_typ_CE_PE_BOTH == "PE":
             # Put Sell - OTM 50
             place_order(kiteuser, ts_pe, kiteuser['mkt_opn_orders_nifty_pe3_lot']*nifty_opt_per_lot_qty)
+        
+        else:
+            iLog(strMsgSuffix + f" Invalid setting for mkt_opn_ord_opt_typ_CE_PE_BOTH: {mkt_opn_ord_opt_typ_CE_PE_BOTH}. Expected values: BOTH, CE, PE. No orders placed.",True)
     
 
 def on_connect(ws, response):
@@ -2318,7 +2240,7 @@ nifty_fut_trade_exit_pts = int(cfg.get("info", "nifty_fut_trade_exit_pts"))  # 6
 mkt_opn_orders_enabled_global = int(cfg.get("info", "mkt_opn_orders_enabled_global"))  # 0/1
 mkt_opn_orders_gap_points = int(cfg.get("info", "mkt_opn_orders_gap_points"))  # 50 points
 # nifty_non_expiry_trade_days = cfg.get("info", "nifty_non_expiry_trade_days").split(",")
-
+mkt_opn_ord_opt_typ_CE_PE_BOTH = cfg.get("info", "mkt_opn_ord_opt_typ_CE_PE_BOTH")  # CE / PE / BOTH
 
 nifty_call_sprd_long_price = float(cfg.get("info", "nifty_call_sprd_long_price")) #2.0
 nifty_call_sprd_short_price = float(cfg.get("info", "nifty_call_sprd_short_price")) #16.0
@@ -2417,7 +2339,10 @@ for section in cfg.sections():
 
                 kite = login_zerodha(user['userid'] , user['password'], user['totp_key'], user['api_key'], user['api_secret'], "tokpath.txt")
 
-                iLog(strmsgSuffix + f"Root User {user['userid']} Logged in successfuly.",True)
+                if not kite:
+                    raise Exception("Login failed, kite object not created.")
+                else:
+                    iLog(strmsgSuffix + f"Root User {user['userid']} Logged in successfuly.",True)
 
                 if cfg.get(section, "active")=='Y': #Root user may not be active in trading
                     user["kite_object"] = kite
@@ -2526,7 +2451,8 @@ df_gamma = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry==curr_
 
 # df = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry.isin([next_expiry_date, curr_expiry_date])) ]
 
-# Planning to go with current week expiry only
+# Planning to go with current week expiry only as it was messing with book_eod_process() which was getting expiry as NaN impacting the profit booking on expiry day. 
+# This needs to be tested more with next week expiry contracts in case of current week expiry day and if it works fine then can be implemented for next week expiry contracts as well.
 df = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry==curr_expiry_date) ]
 
 
@@ -2572,12 +2498,10 @@ india_vix = kite.ltp('NSE:INDIA VIX')['NSE:INDIA VIX']['last_price']
 iLog(strmsgSuffix + f"Nifty ATM : {nifty_atm} Sensex ATM : {sensex_atm} India VIX : {india_vix}",True)
 
 
-
 # Prepare the list of option stikes for entry 
 #--------------------------------------------
 lst_nifty_opt = df[((df.strike>=nifty_atm-2000) & (df.strike<=nifty_atm+2000)) ].tradingsymbol.apply(lambda x:'NFO:'+x).tolist()
 lst_sensex_opt = df_BFO[ ((df_BFO.strike>=sensex_atm-4000) & (df_BFO.strike<=sensex_atm+4000)) ].tradingsymbol.apply(lambda x:'BFO:'+x).tolist()
-
 
 
 
@@ -2625,15 +2549,12 @@ for name, value in list(global_vars.items()):
 # High Gap up or down +/- 200 points => nifty tends to fill the gap
 # Gap up or down +/- < 50 => Nifty can move either side, use medium qty
 ########################################################
-
-
-if str(dow) in nifty_trade_days:
-    market_open_ord_expiry = next_expiry_date
-else:
-    market_open_ord_expiry = curr_expiry_date
-
-
 if mkt_opn_orders_enabled_global==1:
+    if str(dow) in nifty_trade_days:
+        market_open_ord_expiry = next_expiry_date
+    else:
+        market_open_ord_expiry = curr_expiry_date
+
     iLog(strmsgSuffix + f"Placing Market Open Orders as per settings for expiry {market_open_ord_expiry}.",True)
     #Get Nifty LTP and change points from previous day close
     nifty_ltp, nifty_change_points = get_nifty_price_change()
@@ -2653,7 +2574,7 @@ if mkt_opn_orders_enabled_global==1:
     
     # Wait till it is just before market open
     while float(datetime.datetime.now().strftime("%H%M%S.%f")[:-3]) < 91459.900:
-        pass
+        time.sleep(0.1)
     
 
     # Run in parallel for all users who have enabled market open orders
