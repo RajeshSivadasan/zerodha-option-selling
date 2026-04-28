@@ -21,7 +21,7 @@
 #TODO book_profit_PERC to be revisited for Buy
 #TODO Bear Call Spread implementation 
 
-version = "1.5.4.24w"
+version = "1.5.4.25w"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -350,7 +350,7 @@ def place_option_orders(kiteuser,flgMeanReversion=False,flgPlaceSelectedOptionOr
     flgPlaceSelectedOptionOrder is set to True in case of orders for existing instrument needs to be placed and get_Options() is already run for that instrument.
     '''
 
-    iLog(f"[{kiteuser['userid']}]| place_call_orders(): Orders will be placed based on the option_sell_type={option_sell_type}")
+    iLog(f"[{kiteuser['userid_masked']}]| place_call_orders(): Orders will be placed based on the option_sell_type={option_sell_type}")
 
         
     # Get open orders
@@ -364,7 +364,7 @@ def place_option_orders(kiteuser,flgMeanReversion=False,flgPlaceSelectedOptionOr
         # ======================
         # Place CE and PEmarket order and also pivot levels orders
         # ======================
-        iLog(f"[{kiteuser['userid']}]| place_call_orders(): No existing orders found")
+        iLog(f"[{kiteuser['userid_masked']}]| place_call_orders(): No existing orders found")
         if option_sell_type=='CE' or option_sell_type=='BOTH': 
             # 1. Place Market order
             # place_order(kiteuser,dict_nifty_ce["tradingsymbol"], nifty_opt_base_lot * nifty_opt_per_lot_qty, float(dict_nifty_ce["last_price"] - 5 ))
@@ -385,7 +385,7 @@ def place_option_orders(kiteuser,flgMeanReversion=False,flgPlaceSelectedOptionOr
         if flgPlaceSelectedOptionOrder:
             tradingsymbol = dict_nifty_opt_selected["tradingsymbol"]
             if sum((df_orders.status=='OPEN') & (df_orders.transaction_type=='SELL') & (df_orders.tradingsymbol==tradingsymbol)) > 0:
-                iLog(f"[{kiteuser['userid']}]| place_call_orders(): Existing order found for the selected option {tradingsymbol}, NO order will be placed.")
+                iLog(f"[{kiteuser['userid_masked']}]| place_call_orders(): Existing order found for the selected option {tradingsymbol}, NO order will be placed.")
                 return
 
             else: 
@@ -398,7 +398,7 @@ def place_option_orders(kiteuser,flgMeanReversion=False,flgPlaceSelectedOptionOr
             if option_sell_type=='CE' or option_sell_type=='BOTH': 
                 tradingsymbol = dict_nifty_ce["tradingsymbol"]
                 if sum((df_orders.status=='OPEN') & (df_orders.transaction_type=='SELL') & (df_orders.tradingsymbol==tradingsymbol)) > 0:
-                    iLog(f"[{kiteuser['userid']}]| Open CE Orders found for {tradingsymbol}. No CE orders will be placed.")
+                    iLog(f"[{kiteuser['userid_masked']}]| Open CE Orders found for {tradingsymbol}. No CE orders will be placed.")
                     # iLog(df_orders)
                 else:
                     # Place Call orders
@@ -409,7 +409,7 @@ def place_option_orders(kiteuser,flgMeanReversion=False,flgPlaceSelectedOptionOr
                 # Place PE orders if no existing orders are there
                 tradingsymbol = dict_nifty_pe["tradingsymbol"]
                 if sum((df_orders.status=='OPEN') & (df_orders.transaction_type=='SELL') & (df_orders.tradingsymbol==tradingsymbol)) > 0:
-                    iLog(f"[{kiteuser['userid']}]| Open PE Orders found for {tradingsymbol}. No PE orders will be placed.")
+                    iLog(f"[{kiteuser['userid_masked']}]| Open PE Orders found for {tradingsymbol}. No PE orders will be placed.")
                 else:
                     # Place Put orders
                     place_option_orders_CEPE(kiteuser,flgMeanReversion,dict_nifty_pe)
@@ -420,8 +420,8 @@ def place_option_orders_CEPE(kiteuser,flgMeanReversion,dict_opt):
     Called from place_option_orders(). All arguments are mandatory.
     This procedure is used for putting regular or mean reversion (position sizing) orders based on pivot levels 
     '''
-    # iLog(f"[{kiteuser['userid']}]| place_option_orders_CEPE(): flgMeanReversion = {flgMeanReversion} dict_opt = {dict_opt}")
-    iLog(f"[{kiteuser['userid']}]| place_option_orders_CEPE():")    
+    # iLog(f"[{kiteuser['userid_masked']}]| place_option_orders_CEPE(): flgMeanReversion = {flgMeanReversion} dict_opt = {dict_opt}")
+    iLog(f"[{kiteuser['userid_masked']}]| place_option_orders_CEPE():")    
 
     last_price = dict_opt["last_price"]
     tradingsymbol = dict_opt["tradingsymbol"]
@@ -479,7 +479,7 @@ def place_option_orders_CEPE(kiteuser,flgMeanReversion,dict_opt):
             if 5 in lst_ord_lvl_mr: place_order(kiteuser,tradingsymbol,qty*lst_qty_multiplier_mr[5],float(dict_opt["r4"]) + 4*( float(dict_opt["r4"]) - float(dict_opt["r3"]) ) )
 
         else:
-            iLog(f"[{kiteuser['userid']}]| place_option_orders_CEPE(): flgMeanReversion=True, Unable to find pivots and place order for {tradingsymbol}")
+            iLog(f"[{kiteuser['userid_masked']}]| place_option_orders_CEPE(): flgMeanReversion=True, Unable to find pivots and place order for {tradingsymbol}")
 
     else:
         # Regular orders for fresh positions or new position for next strike for mean reversion
@@ -522,7 +522,7 @@ def place_option_orders_CEPE(kiteuser,flgMeanReversion,dict_opt):
             if 1 in lst_ord_lvl_reg: place_order(kiteuser,tradingsymbol,qty*lst_qty_multiplier_reg[1],float(dict_opt["r4"]))
 
         else:
-            iLog(f"[{kiteuser['userid']}]| place_option_orders_CEPE(): flgMeanReversion=False, Unable to find pivots and place order for {tradingsymbol}")
+            iLog(f"[{kiteuser['userid_masked']}]| place_option_orders_CEPE(): flgMeanReversion=False, Unable to find pivots and place order for {tradingsymbol}")
 
 
 def get_nifty_ltp_values(risk_profile):
@@ -560,7 +560,7 @@ def place_NSE_option_orders_fixed(kiteuser):
     Place fixed orders for CE/PE 
     '''
 
-    strMsgPrefix = f"[{kiteuser['userid']}]| place_NSE_option_orders_fixed(): "
+    strMsgPrefix = f"[{kiteuser['userid_masked']}]| place_NSE_option_orders_fixed(): "
 
     iLog(strMsgPrefix)
     
@@ -758,7 +758,7 @@ def place_BSE_option_orders_fixed(kiteuser):
     Place fixed orders for CE/PE 
     '''
 
-    strMsgPrefix = f"[{kiteuser['userid']}]| place_BSE_option_orders_fixed(): "
+    strMsgPrefix = f"[{kiteuser['userid_masked']}]| place_BSE_option_orders_fixed(): "
 
     iLog(strMsgPrefix)
 
@@ -902,7 +902,7 @@ def place_order(kiteuser,tradingsymbol,qty,limit_price=0.0,transaction_type="SEL
     # Skip placing orders with zero or negative quantity
     try:
         if int(qty) <= 0:
-            iLog(f"[{kiteuser['userid']}]| place_order(): Skipping order because qty={qty} <= 0", True)
+            iLog(f"[{kiteuser['userid_masked']}]| place_order(): Skipping order because qty={qty} <= 0", True)
             return None
     except Exception:
         # if qty cannot be interpreted as int, proceed and let place_order handle errors
@@ -913,10 +913,10 @@ def place_order(kiteuser,tradingsymbol,qty,limit_price=0.0,transaction_type="SEL
 
     # Place orders for all users
     if kiteuser['virtual_trade']:
-        iLog(f"[{kiteuser['userid']}]| place_order(): Placing virtual order : tradingsymbol={tradingsymbol}, qty={qty}, limit_price={limit_price}, transaction_type={transaction_type}",True )
+        iLog(f"[{kiteuser['userid_masked']}]| place_order(): Placing virtual order : tradingsymbol={tradingsymbol}, qty={qty}, limit_price={limit_price}, transaction_type={transaction_type}",True )
         return 
     else:
-        iLog(f"[{kiteuser['userid']}]| place_order(): Placing order : tradingsymbol={tradingsymbol}, qty={qty}, limit_price={limit_price}, transaction_type={transaction_type}",True)
+        iLog(f"[{kiteuser['userid_masked']}]| place_order(): Placing order : tradingsymbol={tradingsymbol}, qty={qty}, limit_price={limit_price}, transaction_type={transaction_type}",True)
     
     # If not virtual trade, execute order on exchange
     # kite_obj.EXCHANGE_NFO
@@ -933,11 +933,11 @@ def place_order(kiteuser,tradingsymbol,qty,limit_price=0.0,transaction_type="SEL
                             tag=tag,
                             market_protection=market_protection) 
 
-        iLog(f"[{kiteuser['userid']}]| place_order(): Order Placed. order_id={order_id}",True)
+        iLog(f"[{kiteuser['userid_masked']}]| place_order(): Order Placed. order_id={order_id}",True)
         return order_id
     
     except Exception as e:
-        iLog(f"[{kiteuser['userid']}]| place_order(): Error placing order. {e}",True)
+        iLog(f"[{kiteuser['userid_masked']}]| place_order(): Error placing order. {e}",True)
         return False
 
 
@@ -952,7 +952,7 @@ def process_orders(kiteuser,flg_place_orders=False):
     # 3. If existing positions:
     #       3.2 place orders for existing position if not already present based on pivot points higher leves (mean reversion)
     #       
-    strMsgSuffix = f"[{kiteuser['userid']}]| process_orders(): auto_profit_booking={kiteuser['auto_profit_booking']}" 
+    strMsgSuffix = f"[{kiteuser['userid_masked']}]| process_orders(): auto_profit_booking={kiteuser['auto_profit_booking']}" 
     iLog(strMsgSuffix)
 
     mtm = 0
@@ -1025,7 +1025,7 @@ def process_orders(kiteuser,flg_place_orders=False):
 
 def get_positions(kiteuser,exchange='BOTH'):
     '''Returns dataframe columns (m2m,quantity) with net values for all '''
-    iLog(f"[{kiteuser['userid']}]| get_positions():")
+    iLog(f"[{kiteuser['userid_masked']}]| get_positions():")
 
     # Calculae mtm manually as the m2m is 2-3 mins delayed in kite as per public
     try:
@@ -1034,7 +1034,7 @@ def get_positions(kiteuser,exchange='BOTH'):
         # print(f"dict_positions:\n {dict_positions}")
         if len(dict_positions)>0:
 
-            # pd.DataFrame(dict_positions).to_csv(f"{kiteuser['userid']}_{datetime.date.today().strftime('%Y%m%d')}_positions.csv", index=False)  # For debugging, can be removed later
+            # pd.DataFrame(dict_positions).to_csv(f"{kiteuser['userid_masked']}_{datetime.date.today().strftime('%Y%m%d')}_positions.csv", index=False)  # For debugging, can be removed later
 
             df_pos = pd.DataFrame(dict_positions)[['tradingsymbol', 'exchange', 'instrument_token','quantity','sell_quantity','sell_value','buy_value','last_price','multiplier','average_price','realised']]
 
@@ -1072,7 +1072,7 @@ def get_positions(kiteuser,exchange='BOTH'):
             return pd.DataFrame([[0,0,'NoPositionFound',0]],columns=['quantity','mtm','tradingsymbol','realised']) 
 
     except Exception as ex:
-        iLog(f"[{kiteuser['userid']}]| Unable to fetch positions dataframe. Error : {ex}")
+        iLog(f"[{kiteuser['userid_masked']}]| Unable to fetch positions dataframe. Error : {ex}")
         return pd.DataFrame([[-1,0,'Error',0]],columns=['quantity','mtm','tradingsymbol','realised'])   # Return empty dataframe
 
 
@@ -1094,7 +1094,7 @@ def strategy1():
                 try:
                     future.result()
                 except Exception as e:
-                    iLog(f"[{kiteuser['userid']}]| Exception '{e}' occured while processing place_BSE_option_orders_fixed(kiteuser) in parallel.", True)
+                    iLog(f"[{kiteuser['userid_masked']}]| Exception '{e}' occured while processing place_BSE_option_orders_fixed(kiteuser) in parallel.", True)
 
 
 
@@ -1108,7 +1108,7 @@ def strategy1():
                 try:
                     future.result()
                 except Exception as e:
-                    iLog(f"[{kiteuser['userid']}]| Exception '{e}' occured while processing place_NSE_option_orders_fixed(kiteuser) in parallel.", True)
+                    iLog(f"[{kiteuser['userid_masked']}]| Exception '{e}' occured while processing place_NSE_option_orders_fixed(kiteuser) in parallel.", True)
 
 
 # Check if we need to set SL for this strategy
@@ -1145,11 +1145,11 @@ def place_NSE_call_spread_wrapper():
             try:
                 future.result()
             except Exception as e:
-                iLog(f"[{kiteuser['userid']}]| Exception '{e}' occured while processing place_NSE_call_spread(kiteuser) in parallel.", True)
+                iLog(f"[{kiteuser['userid_masked']}]| Exception '{e}' occured while processing place_NSE_call_spread(kiteuser) in parallel.", True)
 
 
 def place_NSE_call_spread(kiteuser):
-    strMsgPrefix = f"[{kiteuser['userid']}]| place_NSE_call_spread(): "
+    strMsgPrefix = f"[{kiteuser['userid_masked']}]| place_NSE_call_spread(): "
 
     iLog(strMsgPrefix)
 
@@ -1171,9 +1171,10 @@ def book_profit_PERC(kiteuser,df_pos):
     '''
     Books profit based on the profit booking percentage settings. Takes position dataframe as the mandatory parameter.
     Called only when auto_profit_booking is enabled and profit_booking_type is not PIVOT
+    Assumes that df_pos is filtered for only open positions 
     '''
 
-    strMsgSuffix = f"[{kiteuser['userid']}]| book_profit_PERC():"
+    strMsgSuffix = f"[{kiteuser['userid_masked']}]| book_profit_PERC():"
     iLog(strMsgSuffix + f" partial_profit_booked_flg = {kiteuser['partial_profit_booked_flg']}") 
     
     # Remove logging in loops
@@ -1207,7 +1208,7 @@ def book_profit_eod(kiteuser):
     '''
     Books full profit at EOD if the scrip MTM is positive/>100 or expiry
     '''
-    strMsgSuffix = f"[{kiteuser['userid']}]| book_profit_eod():"
+    strMsgSuffix = f"[{kiteuser['userid_masked']}]| book_profit_eod():"
     iLog(strMsgSuffix) 
 
     df_pos = get_positions(kiteuser)
@@ -1355,7 +1356,7 @@ def adjust_orders():
 
     for kiteuser in kite_users:
 
-        strmsgSuffix = f"[{kiteuser['userid']}]|" + " adjust_orders(): "
+        strmsgSuffix = f"[{kiteuser['userid_masked']}]|" + " adjust_orders(): "
 
         if kiteuser["auto_adjust_orders"] == 0: 
             iLog(strmsgSuffix + "Auto adjust orders disabled in .ini file. Skipping...")
@@ -1512,7 +1513,7 @@ def buy_sell_futures_old():
     if nifty_change_points > nifty_fut_trade_chng_pts: # -0.70:
 
         for kiteuser in kite_users:
-            strMsgSuffix = f"[{kiteuser['userid']}]| buy_sell_futures():"
+            strMsgSuffix = f"[{kiteuser['userid_masked']}]| buy_sell_futures():"
 
             if kiteuser['trade_futures'] == 0:
                 iLog(strMsgSuffix + f" Futures trading is disabled for the current user. Skipping...")
@@ -1598,7 +1599,7 @@ def buy_sell_futures():
         return
 
     for kiteuser in kite_users:
-        msg = f"[{kiteuser['userid']}]| buy_sell_futures():"
+        msg = f"[{kiteuser['userid_masked']}]| buy_sell_futures():"
 
         if kiteuser['trade_futures'] == 0:
             iLog(msg + " Futures trading disabled for this user.")
@@ -1986,7 +1987,7 @@ def expiry_spike_strategy(nifty_sensex):
 
     for kiteuser in kite_users:
         if kiteuser['expiry_spike_strategy_enabled']==1:
-            iLog(strMsgSuffix + f"Placing Expiry Spike Strategy orders for user {kiteuser['userid']}")
+            iLog(strMsgSuffix + f"Placing Expiry Spike Strategy orders for user {kiteuser['userid_masked']}")
             # Place orders for the selected options
             if not df_opt_ce.empty:
                 place_order(kiteuser, df_opt_ce.iloc[0].name, qty1, ltp1, exchange=exchange)
@@ -2304,6 +2305,7 @@ for section in cfg.sections():
     if section[0:5]=='user-':
 
         user['userid'] = cfg.get(section, "userid")
+        user['userid_masked'] = user['userid'][:-3] + "***"
         user['password'] = cfg.get(section, "password")
         user['totp_key'] = cfg.get(section, "totp_key")
         user['api_key'] = cfg.get(section, "api_key")
@@ -2342,12 +2344,12 @@ for section in cfg.sections():
                 if not kite:
                     raise Exception("Login failed, kite object not created.")
                 else:
-                    iLog(strmsgSuffix + f"Root User {user['userid']} Logged in successfuly.",True)
+                    iLog(strmsgSuffix + f"Root User {user['userid_masked']} Logged in successfuly.",True)
 
                 if cfg.get(section, "active")=='Y': #Root user may not be active in trading
                     user["kite_object"] = kite
                     kite_users.append(user)
-                    iLog(strmsgSuffix + f"Root User {user['userid']} is Active in Trading.",True)
+                    iLog(strmsgSuffix + f"Root User {user['userid_masked']} is Active in Trading.",True)
 
 
             except Exception as e:
@@ -2362,10 +2364,10 @@ for section in cfg.sections():
 
                 kite_users.append(user)
 
-                iLog(strmsgSuffix + f"[{user['userid'] }] User Logged in successfuly.",True)
+                iLog(strmsgSuffix + f"[{user['userid_masked'] }] User Logged in successfuly.",True)
 
             except Exception as e:
-                iLog(strmsgSuffix + f"[{user['userid'] }] Unable to login user. Pls check credentials. {e}",True)
+                iLog(strmsgSuffix + f"[{user['userid_masked'] }] Unable to login user. Pls check credentials. {e}",True)
 
 
 if len(kite_users)<1:
@@ -2525,9 +2527,9 @@ for name, value in list(global_vars.items()):
 
 ################# Test Area Start #########################
 # strategy1()
-# for kiteuser in kite_users:
+for kiteuser in kite_users:
     # place_BSE_option_orders_fixed(kiteuser)
-    # process_orders(kiteuser)
+    process_orders(kiteuser)
     # place_NSE_option_orders_fixed(kiteuser)
     # book_profit_eod(kiteuser) 
 # place_NSE_option_orders_fixed(kite_users[0])
@@ -2537,8 +2539,8 @@ for name, value in list(global_vars.items()):
 # expiry_spike_strategy("SENSEX")
 
 # get_options()
-# print("Test Complete")
-# sys.exit(0)
+print("Test Complete")
+sys.exit(0)
 ################# Test Area End #########################
 
 
@@ -2585,7 +2587,7 @@ if mkt_opn_orders_enabled_global==1:
             try:
                 future.result()
             except Exception as e:
-                iLog(f"[{kiteuser['userid']}]| Exception '{e}' occured while processing market_open_orders() in parallel.", True)
+                iLog(f"[{kiteuser['userid_masked']}]| Exception '{e}' occured while processing market_open_orders() in parallel.", True)
 
 
 
@@ -2652,7 +2654,7 @@ while cur_HHMM > 913 and cur_HHMM < 1531:
                 try:
                     future.result()
                 except Exception as e:
-                    iLog(f"[{kiteuser['userid']}]| Exception '{e}' occured while processing process_orders(kiteuser) in parallel.", True)
+                    iLog(f"[{kiteuser['userid_masked']}]| Exception '{e}' occured while processing process_orders(kiteuser) in parallel.", True)
 
 
 
@@ -2687,7 +2689,7 @@ while cur_HHMM > 913 and cur_HHMM < 1531:
         
         for kiteuser in kite_users:
             df_pos = get_positions(kiteuser)
-            iLog( f"[{kiteuser['userid']}]| mtm = {round(sum(df_pos.mtm),2)} Realised = {round(sum(df_pos.realised),2)} net_position = {sum(abs(df_pos.quantity))}",sendTeleMsg=True) 
+            iLog( f"[{kiteuser['userid_masked']}]| mtm = {round(sum(df_pos.mtm),2)} Realised = {round(sum(df_pos.realised),2)} net_position = {sum(abs(df_pos.quantity))}",sendTeleMsg=True) 
 
     # Adjust options orders on expiry of nifty and sensex uptill 1:30 PM
     if time.time()>nxt_1hr:
@@ -2726,7 +2728,7 @@ for kiteuser in kite_users:
     positions = kiteuser["kite_object"].positions()["net"]
     realised_pnl = calculate_realised_pnl(positions)
 
-    iLog(f"[{kiteuser['userid']}]| Total MTM: {round(sum(df_pos.mtm),2)} Todays P\\L: {round(realised_pnl,2)} \nPositions:\n {df_pos[['tradingsymbol', 'quantity', 'mtm']]}",True,True)
+    iLog(f"[{kiteuser['userid_masked']}]| Total MTM: {round(sum(df_pos.mtm),2)} Todays P\\L: {round(realised_pnl,2)} \nPositions:\n {df_pos[['tradingsymbol', 'quantity', 'mtm']]}",True,True)
 
 if dow==delete_old_log_files_dow:  # Monday
     delete_old_log_files(log_dir="./log", days=delete_old_log_files_days)  # Delete old log files every monday for the last 30 days
