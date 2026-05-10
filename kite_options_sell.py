@@ -1,7 +1,13 @@
+# First time for each user you need to use the below url with apikey and authorize manually in the browser
+# https://kite.trade/connect/login?api_key=your_api_key
+
 # Todo:
 #TODO Check API subscription expiry date of RajPaid app at https://developers.kite.trade/apps and ensure its extended before expiry 14-Jun-2026
 #TODO Reentry\restructure  orders after squareoff or when premium goes down
 # Need to check and update or cancel existing order before placing squareoff order
+
+#TODO Non-Expiry option selling strategy
+# steep decay zone (last 30 days)
 # 
 # If dow (day of week) is 5,1,2 and MTM is below -1% then no order to be placed that day and wait for next day
 # carry_till_expiry_price ? Do we really need this setting? What is the tradeoff?
@@ -17,11 +23,12 @@
 # 1.5.3.2 Immediate market opening orders implementation in progress <<<<<<<<>>>>>>>>>
 # 1.5.4 Restricted Level 1 market orders only for risk profile H and M 
 # 1.5.4.9w Added Bull Call Spread strategy to be triggered on Monday only
+# 1.5.4.27w Implemented premarket orders
 
 #TODO book_profit_PERC to be revisited for Buy
 #TODO Bear Call Spread implementation 
 
-version = "1.5.4.25w"
+version = "1.5.4.27w"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -31,9 +38,14 @@ version = "1.5.4.25w"
 # If the current candle is at least twice as large and shows clear direction (bullish or bearish), the script flags it as a potential gamma blast. 
 
 
-
-# Script to be scheduled at 9:14 AM IST
+# Script to be scheduled at 9:07 AM IST
 #TODO Can run premarket advance and decline check to find the market sentiment
+# Breadth Ratio (Advance / Decline)
+# 2.0 = strong bullish
+# 1.0 = balanced
+# < 0.5 = bearish breadth
+# Track breadth ratio every 3 mins and print  
+
 
 # pip install kiteconnect pyotp requests pandas
 
@@ -64,6 +76,16 @@ import concurrent.futures
 from collections import deque
 tick_buffer = deque(maxlen=100000)
 import csv
+
+# For getting NSE website data
+HEADERS = {"User-Agent": "Mozilla/5.0"}
+NSE_URL = "https://www.nseindia.com/api/equity-stockIndices?index=NIFTY%2050"
+
+# Initialize a NSE session 
+session = requests.Session()
+session.headers.update(HEADERS)
+# Initial request to establish cookies
+session.get("https://www.nseindia.com")
 
 # ---- For API Based login -----------------
 LOGINURL = "https://kite.zerodha.com/api/login"
@@ -192,6 +214,58 @@ def login_zerodha(user_id, password, totp, api_key, secret, tokpath):
 ########################################################
 #        Declare Functions
 ########################################################
+
+def fetch_nifty_data():
+    response = session.get(NSE_URL)
+    data = response.json()
+
+    stocks = data["data"]
+
+    records = []
+
+    for stock in stocks:
+        try:
+            symbol = stock["symbol"]
+            change = float(stock["pChange"])
+
+            records.append({
+                "Symbol": symbol,
+                "Change%": change
+            })
+
+        except:
+            pass
+
+    return pd.DataFrame(records)
+
+
+def calculate_breadth(df):
+
+    advances = len(df[df["Change%"] > 0])
+    declines = len(df[df["Change%"] < 0])
+    unchanged = len(df[df["Change%"] == 0])
+
+    if declines == 0:
+        breadth_ratio = "Infinity"
+    else:
+        breadth_ratio = round(advances / declines, 2)
+
+    return advances, declines, unchanged, breadth_ratio
+
+
+def get_adv_dec_data():  
+    
+    global breadth_ratio
+    strMsgSuffix = f"[ROOT99]| get_adv_dec_data():"
+    iLog(strMsgSuffix ) 
+
+
+    df_adv_dec = fetch_nifty_data()
+    advances, declines, unchanged, breadth_ratio = calculate_breadth(df_adv_dec)
+    iLog(strMsgSuffix + f"Advances: {advances}, Declines: {declines}, Unchanged: {unchanged}, Breadth Ratio: {breadth_ratio}",True)
+
+
+
 def get_pivot_points(instrument_token):
     ''' Returns Pivot points dictionary for a given instrument token using previous day values
     '''
@@ -1084,23 +1158,7 @@ def strategy1():
     iLog(f"strategy1(): Far OTM Strangle, dow={dow}")
     
     # Check day of week
-    if str(dow) in sensex_trade_days:  # Monday, Tuesday
-        # for kiteuser in kite_users:
-        #     place_BSE_option_orders_fixed(kiteuser) 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=len(kite_users)) as executor:
-            futures = {executor.submit(place_BSE_option_orders_fixed, kiteuser): kiteuser for kiteuser in kite_users}
-            for future in concurrent.futures.as_completed(futures):
-                kiteuser = futures[future]
-                try:
-                    future.result()
-                except Exception as e:
-                    iLog(f"[{kiteuser['userid_masked']}]| Exception '{e}' occured while processing place_BSE_option_orders_fixed(kiteuser) in parallel.", True)
-
-
-
     if str(dow) in nifty_trade_days :  # Wednesday / Thursday
-        # for kiteuser in kite_users: 
-        #     place_NSE_option_orders_fixed(kiteuser)
         with concurrent.futures.ThreadPoolExecutor(max_workers=len(kite_users)) as executor:
             futures = {executor.submit(place_NSE_option_orders_fixed, kiteuser): kiteuser for kiteuser in kite_users}
             for future in concurrent.futures.as_completed(futures):
@@ -1109,6 +1167,16 @@ def strategy1():
                     future.result()
                 except Exception as e:
                     iLog(f"[{kiteuser['userid_masked']}]| Exception '{e}' occured while processing place_NSE_option_orders_fixed(kiteuser) in parallel.", True)
+
+    if str(dow) in sensex_trade_days:  # Monday, Tuesday
+        with concurrent.futures.ThreadPoolExecutor(max_workers=len(kite_users)) as executor:
+            futures = {executor.submit(place_BSE_option_orders_fixed, kiteuser): kiteuser for kiteuser in kite_users}
+            for future in concurrent.futures.as_completed(futures):
+                kiteuser = futures[future]
+                try:
+                    future.result()
+                except Exception as e:
+                    iLog(f"[{kiteuser['userid_masked']}]| Exception '{e}' occured while processing place_BSE_option_orders_fixed(kiteuser) in parallel.", True)
 
 
 # Check if we need to set SL for this strategy
@@ -1675,54 +1743,53 @@ def buy_sell_futures():
                 )
 
 
-def market_open_orders(kiteuser,nifty_change_points,ts_ce,ts_pe):
+def premarket_orders(kiteuser,ts_ce,ts_pe,ltp_ce1,ltp_pe1):
     '''
     Place orders at market open based on the settings in the .ini file.
     Note: Only ITM orders are allowed within the first 1 min 
     '''
-    strMsgSuffix = "market_open_orders():"
+    strMsgSuffix = "premarket_orders():"
     iLog(strMsgSuffix)
 
+    place_order(kiteuser, ts_ce, kiteuser['mkt_opn_orders_nifty_ce_lot']*nifty_opt_per_lot_qty,ltp_ce1)
+    place_order(kiteuser, ts_pe, kiteuser['mkt_opn_orders_nifty_pe_lot']*nifty_opt_per_lot_qty,ltp_pe1)
 
-    ltp_data = kite.ltp(["NFO:"+ts_ce, "NFO:"+ts_pe])
-    ltp_ce, ltp_pe = ltp_data["NFO:"+ts_ce]['last_price'], ltp_data["NFO:"+ts_pe]['last_price']
-
-    # if nifty_change_points>0:
-    #     # Call Sell - OTM 100
-    #     pass
-    # elif nifty_change_points<0:
-    #     # Put Sell - OTM 50
-    #     pass
-
-    if (abs(nifty_change_points) < 50):
-        #PE and CE Sell
-
-        place_order(kiteuser, ts_ce, kiteuser['mkt_opn_orders_nifty_ce_lot']*nifty_opt_per_lot_qty)
-        place_order(kiteuser, ts_pe, kiteuser['mkt_opn_orders_nifty_pe_lot']*nifty_opt_per_lot_qty)
-
-        place_order(kiteuser, ts_ce, kiteuser['mkt_opn_orders_nifty_ce2_lot']*nifty_opt_per_lot_qty,round(ltp_ce)+70)
-        place_order(kiteuser, ts_pe, kiteuser['mkt_opn_orders_nifty_pe2_lot']*nifty_opt_per_lot_qty,round(ltp_pe)+70)
+    place_order(kiteuser, ts_ce, kiteuser['mkt_opn_orders_nifty_ce2_lot']*nifty_opt_per_lot_qty,ltp_ce1+50)
+    place_order(kiteuser, ts_pe, kiteuser['mkt_opn_orders_nifty_pe2_lot']*nifty_opt_per_lot_qty,ltp_pe1+50)
 
 
-    elif abs(nifty_change_points) > mkt_opn_orders_gap_points:
-        if mkt_opn_ord_opt_typ_CE_PE_BOTH == "BOTH":
-            # Call Sell - OTM 100
-            if nifty_change_points > 0:
-                place_order(kiteuser, ts_ce, kiteuser['mkt_opn_orders_nifty_ce3_lot']*nifty_opt_per_lot_qty)
-            else:
-                # Put Sell - OTM 50
-                place_order(kiteuser, ts_pe, kiteuser['mkt_opn_orders_nifty_pe3_lot']*nifty_opt_per_lot_qty)
+
+
+
+    # if (abs(nifty_change_points) < 50):
+    #     #PE and CE Sell
+
+    #     place_order(kiteuser, ts_ce, kiteuser['mkt_opn_orders_nifty_ce_lot']*nifty_opt_per_lot_qty)
+    #     place_order(kiteuser, ts_pe, kiteuser['mkt_opn_orders_nifty_pe_lot']*nifty_opt_per_lot_qty)
+
+    #     place_order(kiteuser, ts_ce, kiteuser['mkt_opn_orders_nifty_ce2_lot']*nifty_opt_per_lot_qty,round(ltp_ce)+70)
+    #     place_order(kiteuser, ts_pe, kiteuser['mkt_opn_orders_nifty_pe2_lot']*nifty_opt_per_lot_qty,round(ltp_pe)+70)
+
+
+    # elif abs(nifty_change_points) > mkt_opn_orders_gap_points:
+    #     if mkt_opn_ord_opt_typ_CE_PE_BOTH == "BOTH":
+    #         # Call Sell - OTM 100
+    #         if nifty_change_points > 0:
+    #             place_order(kiteuser, ts_ce, kiteuser['mkt_opn_orders_nifty_ce3_lot']*nifty_opt_per_lot_qty)
+    #         else:
+    #             # Put Sell - OTM 50
+    #             place_order(kiteuser, ts_pe, kiteuser['mkt_opn_orders_nifty_pe3_lot']*nifty_opt_per_lot_qty)
         
-        elif mkt_opn_ord_opt_typ_CE_PE_BOTH == "CE":
-            # Call Sell - OTM 100
-            place_order(kiteuser, ts_ce, kiteuser['mkt_opn_orders_nifty_ce3_lot']*nifty_opt_per_lot_qty)
+    #     elif mkt_opn_ord_opt_typ_CE_PE_BOTH == "CE":
+    #         # Call Sell - OTM 100
+    #         place_order(kiteuser, ts_ce, kiteuser['mkt_opn_orders_nifty_ce3_lot']*nifty_opt_per_lot_qty)
         
-        elif mkt_opn_ord_opt_typ_CE_PE_BOTH == "PE":
-            # Put Sell - OTM 50
-            place_order(kiteuser, ts_pe, kiteuser['mkt_opn_orders_nifty_pe3_lot']*nifty_opt_per_lot_qty)
+    #     elif mkt_opn_ord_opt_typ_CE_PE_BOTH == "PE":
+    #         # Put Sell - OTM 50
+    #         place_order(kiteuser, ts_pe, kiteuser['mkt_opn_orders_nifty_pe3_lot']*nifty_opt_per_lot_qty)
         
-        else:
-            iLog(strMsgSuffix + f" Invalid setting for mkt_opn_ord_opt_typ_CE_PE_BOTH: {mkt_opn_ord_opt_typ_CE_PE_BOTH}. Expected values: BOTH, CE, PE. No orders placed.",True)
+    #     else:
+    #         iLog(strMsgSuffix + f" Invalid setting for mkt_opn_ord_opt_typ_CE_PE_BOTH: {mkt_opn_ord_opt_typ_CE_PE_BOTH}. Expected values: BOTH, CE, PE. No orders placed.",True)
     
 
 def on_connect(ws, response):
@@ -2270,6 +2337,9 @@ put_samples  = deque(maxlen=5)
 latest_ticks = {"spot": None,"call": None,"put": None}
 
 
+# Advances, declines and breadth ratio
+breadth_ratio = 0.0
+
 # Ravigupta code
 # import requests, json, pyotp
 # from kiteconnect import KiteConnect
@@ -2298,7 +2368,8 @@ latest_ticks = {"spot": None,"call": None,"put": None}
 # Login and get kite objects for multiple users 
 # ---------------------------------------------
 # Manually authorise first time this url for each user f"https://kite.trade/connect/login?api_key={api_key}"
-kite_users = []
+kite_users = []     # List of users who can place orders (Dependent Family Members)
+kite_users_all = [] # List of all users, ususally for monitoring and reporting (including root user and non-trading users)
 for section in cfg.sections():
     user={}
 
@@ -2333,6 +2404,7 @@ for section in cfg.sections():
         user['trade_futures'] = int(cfg.get(section, "trade_futures"))   # 0/1
         user['nifty_call_sprd_enabled'] = int(cfg.get(section, "nifty_call_sprd_enabled"))   # 0/1
         user['expiry_spike_strategy_enabled'] = int(cfg.get(section, "expiry_spike_strategy_enabled"))   # 0/1
+        user['place_orders'] = int(cfg.get(section, "place_orders"))
 
         if  cfg.get(section, "root") == 'Y':
             # This part takes care of creating the root kite object which has the API access enabled
@@ -2348,8 +2420,10 @@ for section in cfg.sections():
 
                 if cfg.get(section, "active")=='Y': #Root user may not be active in trading
                     user["kite_object"] = kite
-                    kite_users.append(user)
-                    iLog(strmsgSuffix + f"Root User {user['userid_masked']} is Active in Trading.",True)
+                    kite_users_all.append(user)
+                    if user['place_orders'] == 1:
+                        kite_users.append(user)
+                        iLog(strmsgSuffix + f"Root User {user['userid_masked']} is active in Trading and will place orders.",True)
 
 
             except Exception as e:
@@ -2362,9 +2436,15 @@ for section in cfg.sections():
                 user["kite_object"] = login_zerodha(user['userid'] , user['password'], user['totp_key'], user['api_key'], user['api_secret'], "tokpath.txt")
                 user["partial_profit_booked_flg"]=0    # Initialise partial profit booking flag; Set this to 1 if partial profit booking is done.
 
-                kite_users.append(user)
-
                 iLog(strmsgSuffix + f"[{user['userid_masked'] }] User Logged in successfuly.",True)
+
+                kite_users_all.append(user)
+
+                if user['place_orders'] == 1:
+                    kite_users.append(user)
+                    iLog(strmsgSuffix + f"User {user['userid_masked']} is active in Trading and Orders will be placed.",True)
+
+                
 
             except Exception as e:
                 iLog(strmsgSuffix + f"[{user['userid_masked'] }] Unable to login user. Pls check credentials. {e}",True)
@@ -2527,9 +2607,9 @@ for name, value in list(global_vars.items()):
 
 ################# Test Area Start #########################
 # strategy1()
-for kiteuser in kite_users:
+# for kiteuser in kite_users:
     # place_BSE_option_orders_fixed(kiteuser)
-    process_orders(kiteuser)
+    # process_orders(kiteuser)
     # place_NSE_option_orders_fixed(kiteuser)
     # book_profit_eod(kiteuser) 
 # place_NSE_option_orders_fixed(kite_users[0])
@@ -2537,11 +2617,13 @@ for kiteuser in kite_users:
 # adjust_orders()
 # buy_sell_futures()
 # expiry_spike_strategy("SENSEX")
-
 # get_options()
-print("Test Complete")
-sys.exit(0)
+
+# get_adv_dec_data()
+# print("Test Complete")
+# sys.exit(0)
 ################# Test Area End #########################
+
 
 
 ########################################################
@@ -2550,17 +2632,29 @@ sys.exit(0)
 # Conditions to place orders at market opening:
 # High Gap up or down +/- 200 points => nifty tends to fill the gap
 # Gap up or down +/- < 50 => Nifty can move either side, use medium qty
+# identify market breadth ratio
 ########################################################
+
 if mkt_opn_orders_enabled_global==1:
+
+    mkt_opn_orders_enabled_users = [kiteuser for kiteuser in kite_users if kiteuser['mkt_opn_orders_enabled'] == 1] 
+
     if str(dow) in nifty_trade_days:
         market_open_ord_expiry = next_expiry_date
     else:
         market_open_ord_expiry = curr_expiry_date
 
     iLog(strmsgSuffix + f"Placing Market Open Orders as per settings for expiry {market_open_ord_expiry}.",True)
+    
+    iLog(strmsgSuffix + f"Waiting for pre-market close...",True)
+
+    # Wait till it is just before pre market open price discovery time
+    # while float(datetime.datetime.now().strftime("%H%M%S.%f")[:-3]) < 91459.900:
+    while int(datetime.datetime.now().strftime("%H%M%S")) < 90656:
+        time.sleep(1)
+    
     #Get Nifty LTP and change points from previous day close
     nifty_ltp, nifty_change_points = get_nifty_price_change()
-
     # nifty_change_points = 90
 
     # Identify ITM strikes
@@ -2570,18 +2664,25 @@ if mkt_opn_orders_enabled_global==1:
     # To be removed later, just for testing
     iLog(strmsgSuffix + f"Nifty change points at market open = {nifty_change_points} and ITM strikes are CE: {ts_ce} and PE: {ts_pe}",True)
 
-    
-    mkt_opn_orders_enabled_users = [kiteuser for kiteuser in kite_users if kiteuser['mkt_opn_orders_enabled'] == 1]    
+    ltp_data = kite.ltp(["NFO:"+ts_ce, "NFO:"+ts_pe])
+    ltp_ce, ltp_pe = ltp_data["NFO:"+ts_ce]['last_price'], ltp_data["NFO:"+ts_pe]['last_price']
 
-    
-    # Wait till it is just before market open
-    while float(datetime.datetime.now().strftime("%H%M%S.%f")[:-3]) < 91459.900:
-        time.sleep(0.1)
-    
+    delta_points = abs(nifty_change_points)*0.6
+
+    if nifty_change_points> 0:
+        ltp_ce1 = round(ltp_ce + delta_points)
+        ltp_pe1 = round(ltp_pe - delta_points)
+    else:
+        ltp_ce1 = round(ltp_ce - delta_points)
+        ltp_pe1 = round(ltp_pe + delta_points)
+
+
+    iLog(strmsgSuffix + f"delta_points = {delta_points} ltp_ce = {ltp_ce}, ltp_pe = {ltp_pe} ltp_ce1 = {ltp_ce1}, ltp_pe1 = {ltp_pe1}",True)
+
 
     # Run in parallel for all users who have enabled market open orders
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(kite_users)) as executor:
-        futures = {executor.submit(market_open_orders, kiteuser, nifty_change_points, ts_ce, ts_pe): kiteuser for kiteuser in mkt_opn_orders_enabled_users}
+        futures = {executor.submit(premarket_orders, kiteuser,ts_ce, ts_pe,ltp_ce1,ltp_pe1): kiteuser for kiteuser in mkt_opn_orders_enabled_users}
         for future in concurrent.futures.as_completed(futures):
             kiteuser = futures[future]
             try:
@@ -2590,6 +2691,10 @@ if mkt_opn_orders_enabled_global==1:
                 iLog(f"[{kiteuser['userid_masked']}]| Exception '{e}' occured while processing market_open_orders() in parallel.", True)
 
 
+
+# Wait till market opens
+while int(datetime.datetime.now().strftime("%H%M%S")) < 91459:
+    time.sleep(2)
 
 
 # Check current time
@@ -2603,7 +2708,7 @@ nxt_1hr = time.time() + (60 * 60)
 
 
 # Process as per start and end of market timing
-while cur_HHMM > 913 and cur_HHMM < 1531:
+while cur_HHMM >= 915 and cur_HHMM < 1531:
 
     # Get Volatility index
     # india_vix = kite.ltp('NSE:INDIA VIX')['NSE:INDIA VIX']['last_price']
@@ -2675,11 +2780,11 @@ while cur_HHMM > 913 and cur_HHMM < 1531:
         get_realtime_config()
     
 
-    # # Get the realtime config information every 2 mins
-    # if time.time()>nxt_2min: 
-    #     nxt_2min = time.time() + (2 * 60)
-    #     iLog(strmsgSuffix + "In 2 mins block")
-    #     get_realtime_config()
+    # Fetch Nifty advance and decline data every 2 mins which will be used for the decision making in the strategies
+    if time.time()>nxt_2min: 
+        nxt_2min = time.time() + (2 * 60)
+        iLog(strmsgSuffix + "In 2 mins block")
+        get_adv_dec_data()  
 
 
     # Print MTM for each user every 5 mins
@@ -2687,7 +2792,7 @@ while cur_HHMM > 913 and cur_HHMM < 1531:
         nxt_5min = time.time() + (5 * 60)
         iLog(strmsgSuffix + "In 5 mins block")
         
-        for kiteuser in kite_users:
+        for kiteuser in kite_users_all:
             df_pos = get_positions(kiteuser)
             iLog( f"[{kiteuser['userid_masked']}]| mtm = {round(sum(df_pos.mtm),2)} Realised = {round(sum(df_pos.realised),2)} net_position = {sum(abs(df_pos.quantity))}",sendTeleMsg=True) 
 
@@ -2703,7 +2808,7 @@ while cur_HHMM > 913 and cur_HHMM < 1531:
     cur_HHMM = int(datetime.datetime.now().strftime("%H%M"))
 
     # Detect Gamma Blast on Nifty Expiry
-    if flg_gamma_blast_nifty  and cur_HHMM >= gamma_start_time:
+    if flg_gamma_blast_nifty and cur_HHMM >= gamma_start_time:
     # if curr_expiry_date == datetime.date.today() and gamma_blast_enabled == 1 and cur_HHMM >= gamma_start_time:
         check_gamma_blast("NIFTY")
 
@@ -2719,7 +2824,7 @@ while cur_HHMM > 913 and cur_HHMM < 1531:
 
 #----------------------------------------------------------------------------------------
 # Print final MTM and Positions for each user
-for kiteuser in kite_users:
+for kiteuser in kite_users_all:
     df_pos = get_positions(kiteuser)
     trades = kiteuser["kite_object"].trades()
     realised_pnl = calculate_realised_pnl(trades)
