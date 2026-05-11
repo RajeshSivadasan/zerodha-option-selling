@@ -28,7 +28,7 @@
 #TODO book_profit_PERC to be revisited for Buy
 #TODO Bear Call Spread implementation 
 
-version = "1.5.4.27w"
+version = "1.5.4.28w"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -262,7 +262,24 @@ def get_adv_dec_data():
 
     df_adv_dec = fetch_nifty_data()
     advances, declines, unchanged, breadth_ratio = calculate_breadth(df_adv_dec)
-    iLog(strMsgSuffix + f"Advances: {advances}, Declines: {declines}, Unchanged: {unchanged}, Breadth Ratio: {breadth_ratio}",True)
+
+    india_vix_new = kite.ltp('NSE:INDIA VIX')['NSE:INDIA VIX']['last_price']
+
+    if india_vix_new < india_vix:
+        vix_falling = True
+    else:
+        vix_falling = False
+
+    if breadth_ratio > 2 and vix_falling:
+        regime = "bullish_trend"
+
+    elif breadth_ratio < 0.7:
+        regime = "bearish"
+
+    else:
+        regime = "sideways"
+    
+    iLog(strMsgSuffix + f"Advances: {advances}, Declines: {declines}, Unchanged: {unchanged}, Breadth Ratio: {breadth_ratio} india_vix_new: {india_vix_new} vix_falling: {vix_falling} regime: {regime}",True)
 
 
 
@@ -1953,8 +1970,8 @@ def check_gamma_blast(nifty_sensex):
         if nifty_sensex == "NIFTY":
             SPOT_TOKEN = 256265 # Nifty Spot token 
             index_atm = round(int( kite.ltp(instruments)[instruments[0]]["last_price"] ),-2)
-            df_gamma_ce = df_gamma[ (df_gamma.strike==index_atm) & (df_gamma.instrument_type=='CE') ]
-            df_gamma_pe = df_gamma[ (df_gamma.strike==index_atm) & (df_gamma.instrument_type=='PE') ]
+            df_gamma_ce = df[ (df.strike==index_atm) & (df.instrument_type=='CE') ]
+            df_gamma_pe = df[ (df.strike==index_atm) & (df.instrument_type=='PE') ]
         
         else:
             SPOT_TOKEN = 265 # Sensex Spot token
@@ -2522,7 +2539,6 @@ df_nifty_futs = df[(df.name == 'NIFTY') &  (df.instrument_type == 'FUT') & (df.s
 
 iLog (strmsgSuffix + f"Far month Nifty Future Expiry: {df_nifty_futs.iloc[2]['expiry']} and Tradingsymbol: {df_nifty_futs.iloc[2]['tradingsymbol']}",True)
 
-df_gamma = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry==curr_expiry_date) ]
 
 # Below code is commented to include both current and next week expiry contracts 
 # if curr_expiry_date == datetime.date.today():
@@ -2536,6 +2552,7 @@ df_gamma = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry==curr_
 # Planning to go with current week expiry only as it was messing with book_eod_process() which was getting expiry as NaN impacting the profit booking on expiry day. 
 # This needs to be tested more with next week expiry contracts in case of current week expiry day and if it works fine then can be implemented for next week expiry contracts as well.
 df = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry==curr_expiry_date) ]
+df_nxt_week_expiry = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry==next_expiry_date) ]
 
 
 if df.shape[0]==0:
@@ -2641,8 +2658,9 @@ if mkt_opn_orders_enabled_global==1:
 
     if str(dow) in nifty_trade_days:
         market_open_ord_expiry = next_expiry_date
+        df_market_open_ord = df_nxt_week_expiry
     else:
-        market_open_ord_expiry = curr_expiry_date
+        df_market_open_ord = df
 
     iLog(strmsgSuffix + f"Placing Market Open Orders as per settings for expiry {market_open_ord_expiry}.",True)
     
@@ -2658,8 +2676,8 @@ if mkt_opn_orders_enabled_global==1:
     # nifty_change_points = 90
 
     # Identify ITM strikes
-    ts_ce = df[(df.strike==nifty_atm-50) & (df.instrument_type=='CE') & (df.expiry==market_open_ord_expiry)].tradingsymbol.values[0]
-    ts_pe = df[(df.strike==nifty_atm+50) & (df.instrument_type=='PE') & (df.expiry==market_open_ord_expiry)].tradingsymbol.values[0]
+    ts_ce = df_market_open_ord[(df_market_open_ord.strike==nifty_atm-50) & (df_market_open_ord.instrument_type=='CE')].tradingsymbol.values[0]
+    ts_pe = df_market_open_ord[(df_market_open_ord.strike==nifty_atm+50) & (df_market_open_ord.instrument_type=='PE')].tradingsymbol.values[0]
 
     # To be removed later, just for testing
     iLog(strmsgSuffix + f"Nifty change points at market open = {nifty_change_points} and ITM strikes are CE: {ts_ce} and PE: {ts_pe}",True)
@@ -2679,16 +2697,17 @@ if mkt_opn_orders_enabled_global==1:
 
     iLog(strmsgSuffix + f"delta_points = {delta_points} ltp_ce = {ltp_ce}, ltp_pe = {ltp_pe} ltp_ce1 = {ltp_ce1}, ltp_pe1 = {ltp_pe1}",True)
 
-
-    # Run in parallel for all users who have enabled market open orders
-    with concurrent.futures.ThreadPoolExecutor(max_workers=len(kite_users)) as executor:
-        futures = {executor.submit(premarket_orders, kiteuser,ts_ce, ts_pe,ltp_ce1,ltp_pe1): kiteuser for kiteuser in mkt_opn_orders_enabled_users}
-        for future in concurrent.futures.as_completed(futures):
-            kiteuser = futures[future]
-            try:
-                future.result()
-            except Exception as e:
-                iLog(f"[{kiteuser['userid_masked']}]| Exception '{e}' occured while processing market_open_orders() in parallel.", True)
+    # Run only in premarket window
+    if int(datetime.datetime.now().strftime("%H%M")) < 910:
+        # Run in parallel for all users who have enabled market open orders
+        with concurrent.futures.ThreadPoolExecutor(max_workers=len(kite_users)) as executor:
+            futures = {executor.submit(premarket_orders, kiteuser,ts_ce, ts_pe,ltp_ce1,ltp_pe1): kiteuser for kiteuser in mkt_opn_orders_enabled_users}
+            for future in concurrent.futures.as_completed(futures):
+                kiteuser = futures[future]
+                try:
+                    future.result()
+                except Exception as e:
+                    iLog(f"[{kiteuser['userid_masked']}]| Exception '{e}' occured while processing market_open_orders() in parallel.", True)
 
 
 
