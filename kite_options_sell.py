@@ -2340,6 +2340,7 @@ gamma_blast_enabled = int(cfg.get("info", "gamma_blast_enabled"))   # 0/1
 gamma_start_time = int(cfg.get("info", "gamma_start_time"))   # 1425
 
 expiry_spike_strategy_enabled = int(cfg.get("info", "expiry_spike_strategy_enabled"))   # 0/1
+premarket_ord_time = int(cfg.get("info", "premarket_ord_time"))   # 90649
 
 SPOT_TOKEN = 0      # Nifty or Sensex spot token
 gamma_atm_call_token = 0
@@ -2668,7 +2669,8 @@ if mkt_opn_orders_enabled_global==1:
 
     # Wait till it is just before pre market open price discovery time
     # while float(datetime.datetime.now().strftime("%H%M%S.%f")[:-3]) < 91459.900:
-    while int(datetime.datetime.now().strftime("%H%M%S")) < 90656:
+
+    while int(datetime.datetime.now().strftime("%H%M%S")) < premarket_ord_time: #90645:
         time.sleep(1)
     
     #Get Nifty LTP and change points from previous day close
@@ -2708,10 +2710,12 @@ if mkt_opn_orders_enabled_global==1:
                     future.result()
                 except Exception as e:
                     iLog(f"[{kiteuser['userid_masked']}]| Exception '{e}' occured while processing market_open_orders() in parallel.", True)
-
+else:
+    iLog(strmsgSuffix + f"Market Open Orders are disabled as per settings.",True)
 
 
 # Wait till market opens
+iLog(strmsgSuffix + f"Waiting for market to open...",True)
 while int(datetime.datetime.now().strftime("%H%M%S")) < 91459:
     time.sleep(2)
 
@@ -2848,7 +2852,7 @@ for kiteuser in kite_users_all:
     trades = kiteuser["kite_object"].trades()
     realised_pnl = calculate_realised_pnl(trades)
 
-    # Calude code
+    # Claude code
     positions = kiteuser["kite_object"].positions()["net"]
     realised_pnl = calculate_realised_pnl(positions)
 
