@@ -28,7 +28,7 @@
 #TODO book_profit_PERC to be revisited for Buy
 #TODO Bear Call Spread implementation 
 
-version = "1.5.4.28w"
+version = "1.5.4.29w"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -1260,33 +1260,38 @@ def book_profit_PERC(kiteuser,df_pos):
     '''
 
     strMsgSuffix = f"[{kiteuser['userid_masked']}]| book_profit_PERC():"
-    iLog(strMsgSuffix + f" partial_profit_booked_flg = {kiteuser['partial_profit_booked_flg']}") 
     
-    # Remove logging in loops
-    if kiteuser["partial_profit_booked_flg"] == 0:
-        for opt in df_pos.itertuples():
-            # Check if instrument options and position is sell and its mtm is greater than profit target amt
-            tradingsymbol = opt.tradingsymbol
-            # Get the partial profit booking quantity
+    # # Initialize dict if not present
+    # if "partial_profit_booked_symbols" not in kiteuser:
+    #     kiteuser["partial_profit_booked_symbols"] = {}
+    
+    iLog(strMsgSuffix + f" booked_symbols = {list(kiteuser['partial_profit_booked_symbols'].keys())}") 
+    
+    for opt in df_pos.itertuples():
+        tradingsymbol = opt.tradingsymbol
+        
+        # Skip if already booked for this symbol
+        if tradingsymbol in kiteuser["partial_profit_booked_symbols"]:
+            iLog(strMsgSuffix + f" {tradingsymbol} already booked, skipping")
+            continue
             
-            # round((qty/lot_size)*(per/100))*(lot_size)
+        # Get the partial profit booking quantity
+        qty = abs(opt.quantity) * (kiteuser["profit_booking_qty_perc"]/100)
+        
+        if opt.exchange == 'BFO':
+            qty = qty - (qty % (-1* sensex_opt_per_lot_qty))
+        else:
+            qty = qty - (qty % (-1* nifty_opt_per_lot_qty))
 
-            qty = abs(opt.quantity) * (kiteuser["profit_booking_qty_perc"]/100)
-            
-            if opt.exchange == 'BFO':
-                qty = qty - (qty % (-1* sensex_opt_per_lot_qty))
-            else:
-                qty = qty - (qty % (-1* nifty_opt_per_lot_qty))
-
-            qty = int(qty * (-1 if opt.quantity>0 else 1))   # Get reverse sign to b
-            iLog(strMsgSuffix + f" exchange={opt.exchange} tradingsymbol={tradingsymbol} opt.quantity={opt.quantity} qty={qty} opt.ltp={opt.ltp} carry_till_expiry_price={carry_till_expiry_price} opt.mtm={opt.mtm} opt.profit_target_amt={opt.profit_target_amt}")
-            # Need to provision for partial profit booking
-            if (tradingsymbol[-2:] in ('CE','PE')) and (opt.quantity < 0) and (opt.mtm > opt.profit_target_amt)  and (opt.ltp > carry_till_expiry_price) :
-                iLog(strMsgSuffix + f" Placing Profit Booking Squareoff order for tradingsymbol={tradingsymbol}, qty={qty}",True)
-                # if place_order(kiteuser,tradingsymbol=tradingsymbol,qty=qty, transaction_type=kite.TRANSACTION_TYPE_BUY, order_type=kite.ORDER_TYPE_MARKET):
-                if place_order(kiteuser,tradingsymbol=tradingsymbol,qty=qty,limit_price=0.0,transaction_type=kite.TRANSACTION_TYPE_BUY,tag="PartialBooking",exchange=opt.exchange):
-                    iLog(strMsgSuffix +"partial_profit_booked_flg set to 1 ")
-                    kiteuser["partial_profit_booked_flg"] = 1
+        qty = int(qty * (-1 if opt.quantity>0 else 1))   # Get reverse sign to b
+        iLog(strMsgSuffix + f" exchange={opt.exchange} tradingsymbol={tradingsymbol} opt.quantity={opt.quantity} qty={qty} opt.ltp={opt.ltp} carry_till_expiry_price={carry_till_expiry_price} opt.mtm={opt.mtm} opt.profit_target_amt={opt.profit_target_amt}")
+        
+        # Need to provision for partial profit booking
+        if (tradingsymbol[-2:] in ('CE','PE')) and (opt.quantity < 0) and (opt.mtm > opt.profit_target_amt)  and (opt.ltp > carry_till_expiry_price) :
+            iLog(strMsgSuffix + f" Placing Profit Booking Squareoff order for tradingsymbol={tradingsymbol}, qty={qty}",True)
+            if place_order(kiteuser,tradingsymbol=tradingsymbol,qty=qty,limit_price=0.0,transaction_type=kite.TRANSACTION_TYPE_BUY,tag="PartialBooking",exchange=opt.exchange):
+                iLog(strMsgSuffix + f" Marked {tradingsymbol} as booked")
+                kiteuser["partial_profit_booked_symbols"][tradingsymbol] = 1
 
 
 def book_profit_eod(kiteuser):
@@ -2423,6 +2428,8 @@ for section in cfg.sections():
         user['nifty_call_sprd_enabled'] = int(cfg.get(section, "nifty_call_sprd_enabled"))   # 0/1
         user['expiry_spike_strategy_enabled'] = int(cfg.get(section, "expiry_spike_strategy_enabled"))   # 0/1
         user['place_orders'] = int(cfg.get(section, "place_orders"))
+        user["partial_profit_booked_symbols"]={}    # Initialise dict to track partial profit booking per symbol
+
 
         if  cfg.get(section, "root") == 'Y':
             # This part takes care of creating the root kite object which has the API access enabled
@@ -2452,7 +2459,6 @@ for section in cfg.sections():
 
             try:
                 user["kite_object"] = login_zerodha(user['userid'] , user['password'], user['totp_key'], user['api_key'], user['api_secret'], "tokpath.txt")
-                user["partial_profit_booked_flg"]=0    # Initialise partial profit booking flag; Set this to 1 if partial profit booking is done.
 
                 iLog(strmsgSuffix + f"[{user['userid_masked'] }] User Logged in successfuly.",True)
 
@@ -2468,7 +2474,7 @@ for section in cfg.sections():
                 iLog(strmsgSuffix + f"[{user['userid_masked'] }] Unable to login user. Pls check credentials. {e}",True)
 
 
-if len(kite_users)<1:
+if len(kite_users)<1 and len(kite_users_all)<1:
     iLog(strmsgSuffix + f"Unable to load or No users found in the .ini file",True)
     sys.exit(0)
 
@@ -2677,22 +2683,42 @@ if mkt_opn_orders_enabled_global==1:
     nifty_ltp, nifty_change_points = get_nifty_price_change()
     # nifty_change_points = 90
 
-    # Identify ITM strikes
-    ts_ce = df_market_open_ord[(df_market_open_ord.strike==nifty_atm-50) & (df_market_open_ord.instrument_type=='CE')].tradingsymbol.values[0]
-    ts_pe = df_market_open_ord[(df_market_open_ord.strike==nifty_atm+50) & (df_market_open_ord.instrument_type=='PE')].tradingsymbol.values[0]
+    # Identify +-100 OTM strikes
+    ts_ce = df_market_open_ord[(df_market_open_ord.strike==nifty_atm+100) & (df_market_open_ord.instrument_type=='CE')].tradingsymbol.values[0]
+    ts_pe = df_market_open_ord[(df_market_open_ord.strike==nifty_atm-100) & (df_market_open_ord.instrument_type=='PE')].tradingsymbol.values[0]
 
     # To be removed later, just for testing
-    iLog(strmsgSuffix + f"Nifty change points at market open = {nifty_change_points} and ITM strikes are CE: {ts_ce} and PE: {ts_pe}",True)
+    iLog(strmsgSuffix + f"Nifty change points at market open = {nifty_change_points} and OTM strikes are CE: {ts_ce} and PE: {ts_pe}",True)
 
     ltp_data = kite.ltp(["NFO:"+ts_ce, "NFO:"+ts_pe])
     ltp_ce, ltp_pe = ltp_data["NFO:"+ts_ce]['last_price'], ltp_data["NFO:"+ts_pe]['last_price']
 
-    delta_points = abs(nifty_change_points)*0.6
-
-    if nifty_change_points> 0:
+    
+    # -- For Gap up scenarios
+    if nifty_change_points> 0 and nifty_change_points<=100:  
+        delta_points = abs(nifty_change_points)*0.3
         ltp_ce1 = round(ltp_ce + delta_points)
         ltp_pe1 = round(ltp_pe - delta_points)
-    else:
+    elif nifty_change_points >100 and nifty_change_points<=200:
+        delta_points = abs(nifty_change_points)*0.5
+        ltp_ce1 = round(ltp_ce + delta_points)
+        ltp_pe1 = round(ltp_pe - delta_points)
+    elif nifty_change_points >200:
+        delta_points = abs(nifty_change_points)*0.7
+        ltp_ce1 = round(ltp_ce + delta_points)
+        ltp_pe1 = round(ltp_pe - delta_points)
+
+    # -- For Gap down scenarios
+    elif nifty_change_points< 0 and nifty_change_points>=-100:
+        delta_points = abs(nifty_change_points)*0.3
+        ltp_ce1 = round(ltp_ce - delta_points)
+        ltp_pe1 = round(ltp_pe + delta_points)
+    elif nifty_change_points <-100 and nifty_change_points>=-200:
+        delta_points = abs(nifty_change_points)*0.5
+        ltp_ce1 = round(ltp_ce - delta_points)
+        ltp_pe1 = round(ltp_pe + delta_points)
+    elif nifty_change_points <-200:
+        delta_points = abs(nifty_change_points)*0.7
         ltp_ce1 = round(ltp_ce - delta_points)
         ltp_pe1 = round(ltp_pe + delta_points)
 
@@ -2716,7 +2742,7 @@ else:
 
 # Wait till market opens
 iLog(strmsgSuffix + f"Waiting for market to open...",True)
-while int(datetime.datetime.now().strftime("%H%M%S")) < 91459:
+while int(datetime.datetime.now().strftime("%H%M%S")) <= 91459:
     time.sleep(2)
 
 
