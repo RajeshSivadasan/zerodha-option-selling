@@ -28,7 +28,7 @@
 #TODO book_profit_PERC to be revisited for Buy
 #TODO Bear Call Spread implementation 
 
-version = "1.5.4.29w"
+version = "1.5.4.30w"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -2737,7 +2737,7 @@ if mkt_opn_orders_enabled_global==1:
     if int(datetime.datetime.now().strftime("%H%M")) < 910:
         # Run in parallel for all users who have enabled market open orders
         with concurrent.futures.ThreadPoolExecutor(max_workers=len(kite_users)) as executor:
-            futures = {executor.submit(premarket_orders, kiteuser,ts_ce, ts_pe,ltp_ce1,ltp_pe1): kiteuser for kiteuser in mkt_opn_orders_enabled_users}
+            futures = {executor.submit(premarket_orders, kiteuser,ts_ce, ts_pe,ltp_ce1,ltp_pe1,ce_pe_both): kiteuser for kiteuser in mkt_opn_orders_enabled_users}
             for future in concurrent.futures.as_completed(futures):
                 kiteuser = futures[future]
                 try:
