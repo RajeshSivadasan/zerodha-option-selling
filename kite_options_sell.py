@@ -2669,6 +2669,7 @@ if mkt_opn_orders_enabled_global==1:
         market_open_ord_expiry = next_expiry_date
         df_market_open_ord = df_nxt_week_expiry
     else:
+        market_open_ord_expiry = curr_expiry_date
         df_market_open_ord = df
 
     iLog(strmsgSuffix + f"Placing Market Open Orders as per settings for expiry {market_open_ord_expiry}.",True)
