@@ -1765,7 +1765,7 @@ def buy_sell_futures():
                 )
 
 
-def premarket_orders(kiteuser,ts_ce,ts_pe,ltp_ce1,ltp_pe1):
+def premarket_orders(kiteuser,ts_ce,ts_pe,ltp_ce1,ltp_pe1,ce_pe_both):
     '''
     Place orders at market open based on the settings in the .ini file.
     Note: Only ITM orders are allowed within the first 1 min 
@@ -1773,11 +1773,13 @@ def premarket_orders(kiteuser,ts_ce,ts_pe,ltp_ce1,ltp_pe1):
     strMsgSuffix = "premarket_orders():"
     iLog(strMsgSuffix)
 
-    place_order(kiteuser, ts_ce, kiteuser['mkt_opn_orders_nifty_ce_lot']*nifty_opt_per_lot_qty,ltp_ce1)
-    place_order(kiteuser, ts_pe, kiteuser['mkt_opn_orders_nifty_pe_lot']*nifty_opt_per_lot_qty,ltp_pe1)
-
-    place_order(kiteuser, ts_ce, kiteuser['mkt_opn_orders_nifty_ce2_lot']*nifty_opt_per_lot_qty,ltp_ce1+50)
-    place_order(kiteuser, ts_pe, kiteuser['mkt_opn_orders_nifty_pe2_lot']*nifty_opt_per_lot_qty,ltp_pe1+50)
+    if ce_pe_both == "CE" or ce_pe_both == "BOTH":
+        place_order(kiteuser, ts_ce, kiteuser['mkt_opn_orders_nifty_ce_lot']*nifty_opt_per_lot_qty,ltp_ce1)
+        place_order(kiteuser, ts_ce, kiteuser['mkt_opn_orders_nifty_ce2_lot']*nifty_opt_per_lot_qty,ltp_ce1+50)
+    
+    if ce_pe_both == "PE" or ce_pe_both == "BOTH":
+        place_order(kiteuser, ts_pe, kiteuser['mkt_opn_orders_nifty_pe_lot']*nifty_opt_per_lot_qty,ltp_pe1)
+        place_order(kiteuser, ts_pe, kiteuser['mkt_opn_orders_nifty_pe2_lot']*nifty_opt_per_lot_qty,ltp_pe1+50)
 
 
 
@@ -2693,35 +2695,40 @@ if mkt_opn_orders_enabled_global==1:
     ltp_data = kite.ltp(["NFO:"+ts_ce, "NFO:"+ts_pe])
     ltp_ce, ltp_pe = ltp_data["NFO:"+ts_ce]['last_price'], ltp_data["NFO:"+ts_pe]['last_price']
 
-    
+    ce_pe_both = "BOTH"
     # -- For Gap up scenarios
     if nifty_change_points> 0 and nifty_change_points<=100:  
         delta_points = abs(nifty_change_points)*0.3
         ltp_ce1 = round(ltp_ce + delta_points)
         ltp_pe1 = round(ltp_pe - delta_points)
+        ce_pe_both = "BOTH"
     elif nifty_change_points >100 and nifty_change_points<=200:
         delta_points = abs(nifty_change_points)*0.5
         ltp_ce1 = round(ltp_ce + delta_points)
         ltp_pe1 = round(ltp_pe - delta_points)
+        ce_pe_both = "CE"
     elif nifty_change_points >200:
         delta_points = abs(nifty_change_points)*0.7
         ltp_ce1 = round(ltp_ce + delta_points)
         ltp_pe1 = round(ltp_pe - delta_points)
+        ce_pe_both = "CE"
 
     # -- For Gap down scenarios
     elif nifty_change_points< 0 and nifty_change_points>=-100:
         delta_points = abs(nifty_change_points)*0.3
         ltp_ce1 = round(ltp_ce - delta_points)
         ltp_pe1 = round(ltp_pe + delta_points)
+        ce_pe_both = "BOTH"
     elif nifty_change_points <-100 and nifty_change_points>=-200:
         delta_points = abs(nifty_change_points)*0.5
         ltp_ce1 = round(ltp_ce - delta_points)
         ltp_pe1 = round(ltp_pe + delta_points)
+        ce_pe_both = "PE"   
     elif nifty_change_points <-200:
         delta_points = abs(nifty_change_points)*0.7
         ltp_ce1 = round(ltp_ce - delta_points)
         ltp_pe1 = round(ltp_pe + delta_points)
-
+        ce_pe_both = "PE"
 
     iLog(strmsgSuffix + f"delta_points = {delta_points} ltp_ce = {ltp_ce}, ltp_pe = {ltp_pe} ltp_ce1 = {ltp_ce1}, ltp_pe1 = {ltp_pe1}",True)
 
