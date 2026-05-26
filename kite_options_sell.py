@@ -28,7 +28,7 @@
 #TODO book_profit_PERC to be revisited for Buy
 #TODO Bear Call Spread implementation 
 
-version = "1.5.4.30w"
+version = "1.5.4.31w"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -214,74 +214,6 @@ def login_zerodha(user_id, password, totp, api_key, secret, tokpath):
 ########################################################
 #        Declare Functions
 ########################################################
-
-def fetch_nifty_data():
-    response = session.get(NSE_URL)
-    data = response.json()
-
-    stocks = data["data"]
-
-    records = []
-
-    for stock in stocks:
-        try:
-            symbol = stock["symbol"]
-            change = float(stock["pChange"])
-
-            records.append({
-                "Symbol": symbol,
-                "Change%": change
-            })
-
-        except:
-            pass
-
-    return pd.DataFrame(records)
-
-
-def calculate_breadth(df):
-
-    advances = len(df[df["Change%"] > 0])
-    declines = len(df[df["Change%"] < 0])
-    unchanged = len(df[df["Change%"] == 0])
-
-    if declines == 0:
-        breadth_ratio = "Infinity"
-    else:
-        breadth_ratio = round(advances / declines, 2)
-
-    return advances, declines, unchanged, breadth_ratio
-
-
-def get_adv_dec_data():  
-    
-    global breadth_ratio
-    strMsgSuffix = f"[ROOT99]| get_adv_dec_data():"
-    iLog(strMsgSuffix ) 
-
-
-    df_adv_dec = fetch_nifty_data()
-    advances, declines, unchanged, breadth_ratio = calculate_breadth(df_adv_dec)
-
-    india_vix_new = kite.ltp('NSE:INDIA VIX')['NSE:INDIA VIX']['last_price']
-
-    if india_vix_new < india_vix:
-        vix_falling = True
-    else:
-        vix_falling = False
-
-    if breadth_ratio > 2 and vix_falling:
-        regime = "bullish_trend"
-
-    elif breadth_ratio < 0.7:
-        regime = "bearish"
-
-    else:
-        regime = "sideways"
-    
-    iLog(strMsgSuffix + f"Advances: {advances}, Declines: {declines}, Unchanged: {unchanged}, Breadth Ratio: {breadth_ratio} india_vix_new: {india_vix_new} vix_falling: {vix_falling} regime: {regime}",True)
-
-
 
 def get_pivot_points(instrument_token):
     ''' Returns Pivot points dictionary for a given instrument token using previous day values
@@ -2841,7 +2773,6 @@ while cur_HHMM >= 915 and cur_HHMM < 1531:
     if time.time()>nxt_2min: 
         nxt_2min = time.time() + (2 * 60)
         iLog(strmsgSuffix + "In 2 mins block")
-        get_adv_dec_data()  
 
 
     # Print MTM for each user every 5 mins
