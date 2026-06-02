@@ -24,11 +24,12 @@
 # 1.5.4 Restricted Level 1 market orders only for risk profile H and M 
 # 1.5.4.9w Added Bull Call Spread strategy to be triggered on Monday only
 # 1.5.4.27w Implemented premarket orders
+# 1.5.4.31w Autoupdate feature implemented in autoupdate.py script
 
 #TODO book_profit_PERC to be revisited for Buy
 #TODO Bear Call Spread implementation 
 
-version = "1.5.4.31w"
+version = "1.5.4.32w"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -2492,8 +2493,13 @@ iLog (strmsgSuffix + f"Far month Nifty Future Expiry: {df_nifty_futs.iloc[2]['ex
 
 # Planning to go with current week expiry only as it was messing with book_eod_process() which was getting expiry as NaN impacting the profit booking on expiry day. 
 # This needs to be tested more with next week expiry contracts in case of current week expiry day and if it works fine then can be implemented for next week expiry contracts as well.
+
+df_all = df
+# Get current week nifty expiry options
 df = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry==curr_expiry_date) ]
-df_nxt_week_expiry = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry==next_expiry_date) ]
+
+# Get next week nifty expiry options
+df_nxt_week_expiry = df_all[ (df_all.segment=='NFO-OPT')  & (df_all.name=='NIFTY') & (df_all.expiry==next_expiry_date) ]
 
 
 if df.shape[0]==0:
