@@ -29,7 +29,7 @@
 #TODO book_profit_PERC to be revisited for Buy
 #TODO Bear Call Spread implementation 
 
-version = "1.5.4.32w"
+version = "1.5.4.33w"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -918,7 +918,7 @@ def place_BSE_option_orders_fixed(kiteuser):
         place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')    # 150.0,1
 
 
-def place_order(kiteuser,tradingsymbol,qty,limit_price=0.0,transaction_type="SELL",order_type="LIMIT",tag="kite_options_sell",exchange="NFO",market_protection=-1):
+def place_order(kiteuser,tradingsymbol,qty,limit_price=0.0,transaction_type="SELL",order_type="LIMIT",tag="kite_options_sell",exchange="NFO",market_protection=-1,variety="regular"):
     
 
     kite_obj = kiteuser["kite_object"]
@@ -934,18 +934,19 @@ def place_order(kiteuser,tradingsymbol,qty,limit_price=0.0,transaction_type="SEL
 
     if limit_price == 0.0 : order_type = "MARKET"
 
+    
 
     # Place orders for all users
     if kiteuser['virtual_trade']:
         iLog(f"[{kiteuser['userid_masked']}]| place_order(): Placing virtual order : tradingsymbol={tradingsymbol}, qty={qty}, limit_price={limit_price}, transaction_type={transaction_type}",True )
         return 
     else:
-        iLog(f"[{kiteuser['userid_masked']}]| place_order(): Placing order : tradingsymbol={tradingsymbol}, qty={qty}, limit_price={limit_price}, transaction_type={transaction_type}",True)
+        iLog(f"[{kiteuser['userid_masked']}]| place_order(): Placing order : variety={variety}, tradingsymbol={tradingsymbol}, qty={qty}, limit_price={limit_price}, transaction_type={transaction_type}",True)
     
     # If not virtual trade, execute order on exchange
     # kite_obj.EXCHANGE_NFO
     try:
-        order_id = kite_obj.place_order(variety=kite_obj.VARIETY_REGULAR,
+        order_id = kite_obj.place_order(variety=variety,
                             exchange=exchange,
                             tradingsymbol=tradingsymbol,
                             transaction_type=transaction_type,
@@ -1707,12 +1708,12 @@ def premarket_orders(kiteuser,ts_ce,ts_pe,ltp_ce1,ltp_pe1,ce_pe_both):
     iLog(strMsgSuffix)
 
     if ce_pe_both == "CE" or ce_pe_both == "BOTH":
-        place_order(kiteuser, ts_ce, kiteuser['mkt_opn_orders_nifty_ce_lot']*nifty_opt_per_lot_qty,ltp_ce1)
-        place_order(kiteuser, ts_ce, kiteuser['mkt_opn_orders_nifty_ce2_lot']*nifty_opt_per_lot_qty,ltp_ce1+50)
+        place_order(kiteuser, ts_ce, kiteuser['mkt_opn_orders_nifty_ce_lot']*nifty_opt_per_lot_qty,ltp_ce1,variety="amo")
+        place_order(kiteuser, ts_ce, kiteuser['mkt_opn_orders_nifty_ce2_lot']*nifty_opt_per_lot_qty,ltp_ce1+50,variety="amo")
     
     if ce_pe_both == "PE" or ce_pe_both == "BOTH":
-        place_order(kiteuser, ts_pe, kiteuser['mkt_opn_orders_nifty_pe_lot']*nifty_opt_per_lot_qty,ltp_pe1)
-        place_order(kiteuser, ts_pe, kiteuser['mkt_opn_orders_nifty_pe2_lot']*nifty_opt_per_lot_qty,ltp_pe1+50)
+        place_order(kiteuser, ts_pe, kiteuser['mkt_opn_orders_nifty_pe_lot']*nifty_opt_per_lot_qty,ltp_pe1,variety="amo")
+        place_order(kiteuser, ts_pe, kiteuser['mkt_opn_orders_nifty_pe2_lot']*nifty_opt_per_lot_qty,ltp_pe1+50,variety="amo")
 
 
 
@@ -2267,6 +2268,9 @@ mkt_opn_orders_gap_points = int(cfg.get("info", "mkt_opn_orders_gap_points"))  #
 # nifty_non_expiry_trade_days = cfg.get("info", "nifty_non_expiry_trade_days").split(",")
 mkt_opn_ord_opt_typ_CE_PE_BOTH = cfg.get("info", "mkt_opn_ord_opt_typ_CE_PE_BOTH")  # CE / PE / BOTH
 
+mkt_opn_ord_nifty_ce_offset = int(cfg.get("info", "mkt_opn_ord_nifty_ce_offset"))  # Offset in number of strikes from ATM for placing market open orders
+mkt_opn_ord_nifty_pe_offset = int(cfg.get("info", "mkt_opn_ord_nifty_pe_offset"))  # Offset in number of strikes from ATM for placing market open orders
+
 nifty_call_sprd_long_price = float(cfg.get("info", "nifty_call_sprd_long_price")) #2.0
 nifty_call_sprd_short_price = float(cfg.get("info", "nifty_call_sprd_short_price")) #16.0
 
@@ -2599,7 +2603,7 @@ for name, value in list(global_vars.items()):
 # identify market breadth ratio
 ########################################################
 
-if mkt_opn_orders_enabled_global==1:
+if mkt_opn_orders_enabled_global==1 and int(datetime.datetime.now().strftime("%H%M%S")) < 91000:
 
     mkt_opn_orders_enabled_users = [kiteuser for kiteuser in kite_users if kiteuser['mkt_opn_orders_enabled'] == 1] 
 
@@ -2625,8 +2629,8 @@ if mkt_opn_orders_enabled_global==1:
     # nifty_change_points = 90
 
     # Identify +-100 OTM strikes
-    ts_ce = df_market_open_ord[(df_market_open_ord.strike==nifty_atm+100) & (df_market_open_ord.instrument_type=='CE')].tradingsymbol.values[0]
-    ts_pe = df_market_open_ord[(df_market_open_ord.strike==nifty_atm-100) & (df_market_open_ord.instrument_type=='PE')].tradingsymbol.values[0]
+    ts_ce = df_market_open_ord[(df_market_open_ord.strike==nifty_atm+mkt_opn_ord_nifty_ce_offset) & (df_market_open_ord.instrument_type=='CE')].tradingsymbol.values[0]
+    ts_pe = df_market_open_ord[(df_market_open_ord.strike==nifty_atm+mkt_opn_ord_nifty_pe_offset) & (df_market_open_ord.instrument_type=='PE')].tradingsymbol.values[0]
 
     # To be removed later, just for testing
     iLog(strmsgSuffix + f"Nifty change points at market open = {nifty_change_points} and OTM strikes are CE: {ts_ce} and PE: {ts_pe}",True)
