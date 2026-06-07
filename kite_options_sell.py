@@ -2630,7 +2630,7 @@ if mkt_opn_orders_enabled_global==1 and int(datetime.datetime.now().strftime("%H
 
     # Identify +-100 OTM strikes
     ts_ce = df_market_open_ord[(df_market_open_ord.strike==nifty_atm+mkt_opn_ord_nifty_ce_offset) & (df_market_open_ord.instrument_type=='CE')].tradingsymbol.values[0]
-    ts_pe = df_market_open_ord[(df_market_open_ord.strike==nifty_atm+mkt_opn_ord_nifty_pe_offset) & (df_market_open_ord.instrument_type=='PE')].tradingsymbol.values[0]
+    ts_pe = df_market_open_ord[(df_market_open_ord.strike==nifty_atm-mkt_opn_ord_nifty_pe_offset) & (df_market_open_ord.instrument_type=='PE')].tradingsymbol.values[0]
 
     # To be removed later, just for testing
     iLog(strmsgSuffix + f"Nifty change points at market open = {nifty_change_points} and OTM strikes are CE: {ts_ce} and PE: {ts_pe}",True)
