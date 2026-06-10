@@ -2,7 +2,7 @@
 # https://kite.trade/connect/login?api_key=your_api_key
 
 # Todo:
-#TODO Check API subscription expiry date of RajPaid app at https://developers.kite.trade/apps and ensure its extended before expiry 14-Jun-2026
+#TODO Check API subscription expiry date of RajPaid app at https://developers.kite.trade/apps and ensure its extended before expiry 16-Oct-2026
 #TODO Reentry\restructure  orders after squareoff or when premium goes down
 # Need to check and update or cancel existing order before placing squareoff order
 
@@ -20,7 +20,7 @@
 # 1.5.2 fixed issue with expiry date which falls on holidays; Shutdown VM on exchange holidays
 # 1.5.3 Futures trading implementation in progress                  <<<<<<<<>>>>>>>>>
 # 1.5.3.1 Adjust orders multiplier factor based on risk profile H/M/L; user specific initial lot size implemented
-# 1.5.3.2 Immediate market opening orders implementation in progress <<<<<<<<>>>>>>>>>
+# 1.5.3.2 Immediate market opening orders 
 # 1.5.4 Restricted Level 1 market orders only for risk profile H and M 
 # 1.5.4.9w Added Bull Call Spread strategy to be triggered on Monday only
 # 1.5.4.27w Implemented premarket orders
@@ -304,19 +304,31 @@ def get_options_NSE(risk_profile):
     
 
 
-    iLog(f"get_options_NSE(): Call selected is : {df_nifty_opt_ce.iloc[0,3]}, last_price = {df_nifty_opt_ce.iloc[0,1]}")
-    iLog(f"get_options_NSE(): Put  selected is : {df_nifty_opt_pe.iloc[0,3]}, last_price = {df_nifty_opt_pe.iloc[0,1]}")
+    ce_record = df_nifty_opt_ce.iloc[0]
+    pe_record = df_nifty_opt_pe.iloc[0]
 
+    iLog(f"get_options_NSE(): Call selected is : {ce_record['tradingsymbol']}, last_price = {ce_record['last_price']}")
+    iLog(f"get_options_NSE(): Put  selected is : {pe_record['tradingsymbol']}, last_price = {pe_record['last_price']}")
 
-    # CE
-    instrument_token = str(df_nifty_opt_ce.iloc[0,0])
-    dict_nifty_ce["last_price"] = kite.ltp(instrument_token)[instrument_token]['last_price']
-    dict_nifty_ce["tradingsymbol"] = df_nifty_opt_ce.iloc[0,3]
+    ce_token = str(ce_record.name)
+    pe_token = str(pe_record.name)
+    ltp_map = kite.ltp([ce_token, pe_token])
 
-    # PE
-    instrument_token = str(df_nifty_opt_pe.iloc[0,0])
-    dict_nifty_pe["last_price"] = kite.ltp(instrument_token)[instrument_token]['last_price']
-    dict_nifty_pe["tradingsymbol"] = df_nifty_opt_pe.iloc[0,3]
+    dict_nifty_ce = {
+        "instrument_token": ce_token, # ce_record['instrument_token']
+        "last_price": float(ltp_map[ce_token]['last_price']),
+        "tradingsymbol": ce_record['tradingsymbol'],
+        "type": "CE",
+        "exchange": "NFO",
+    }
+
+    dict_nifty_pe = {
+        "instrument_token": pe_token, # pe_record['instrument_token']
+        "last_price": float(ltp_map[pe_token]['last_price']),
+        "tradingsymbol": pe_record['tradingsymbol'],
+        "type": "PE",
+        "exchange": "NFO",
+    }
 
     return dict_nifty_ce, dict_nifty_pe
 
@@ -351,19 +363,31 @@ def get_options_BSE(risk_profile):
     df_sensex_opt_ce = df_sensex_opt[(df_sensex_opt.type=='CE') & (df_sensex_opt.last_price==df_sensex_opt[(df_sensex_opt.type=='CE') & (df_sensex_opt.last_price<=float(sensex_ce_max_price_limit[0]))].last_price.max())]
     df_sensex_opt_pe = df_sensex_opt[(df_sensex_opt.type=='PE') & (df_sensex_opt.last_price==df_sensex_opt[(df_sensex_opt.type=='PE') & (df_sensex_opt.last_price<=float(sensex_pe_max_price_limit[0]))].last_price.max())]
 
-    iLog(f"get_options_BSE(): Call selected is : {df_sensex_opt_ce.iloc[0,3]}, last_price = {df_sensex_opt_ce.iloc[0,1]}")
-    iLog(f"get_options_BSE(): Put  selected is : {df_sensex_opt_pe.iloc[0,3]}, last_price = {df_sensex_opt_pe.iloc[0,1]}")
+    ce_record = df_sensex_opt_ce.iloc[0]
+    pe_record = df_sensex_opt_pe.iloc[0]
 
+    iLog(f"get_options_BSE(): Call selected is : {ce_record['tradingsymbol']}, last_price = {ce_record['last_price']}")
+    iLog(f"get_options_BSE(): Put  selected is : {pe_record['tradingsymbol']}, last_price = {pe_record['last_price']}")
 
-    # CE
-    instrument_token = str(df_sensex_opt_ce.iloc[0,0])
-    dict_sensex_ce["last_price"] = kite.ltp(instrument_token)[instrument_token]['last_price']
-    dict_sensex_ce["tradingsymbol"] = df_sensex_opt_ce.iloc[0,3]
+    ce_token = str(ce_record.name)
+    pe_token = str(pe_record.name)
+    ltp_map = kite.ltp([ce_token, pe_token])
 
-    # PE
-    instrument_token = str(df_sensex_opt_pe.iloc[0,0])
-    dict_sensex_pe["last_price"] = kite.ltp(instrument_token)[instrument_token]['last_price']
-    dict_sensex_pe["tradingsymbol"] = df_sensex_opt_pe.iloc[0,3]
+    dict_sensex_ce = {
+        "instrument_token": ce_token,
+        "last_price": float(ltp_map[ce_token]['last_price']),
+        "tradingsymbol": ce_record['tradingsymbol'],
+        "type": "CE",
+        "exchange": "BFO",
+    }
+
+    dict_sensex_pe = {
+        "instrument_token": pe_token,
+        "last_price": float(ltp_map[pe_token]['last_price']),
+        "tradingsymbol": pe_record['tradingsymbol'],
+        "type": "PE",
+        "exchange": "BFO",
+    }
 
     return dict_sensex_ce, dict_sensex_pe
 
@@ -1221,7 +1245,7 @@ def book_profit_PERC(kiteuser,df_pos):
         iLog(strMsgSuffix + f" exchange={opt.exchange} tradingsymbol={tradingsymbol} opt.quantity={opt.quantity} qty={qty} opt.ltp={opt.ltp} carry_till_expiry_price={carry_till_expiry_price} opt.mtm={opt.mtm} opt.profit_target_amt={opt.profit_target_amt}")
         
         # Need to provision for partial profit booking
-        if (tradingsymbol[-2:] in ('CE','PE')) and (opt.quantity < 0) and (opt.mtm > opt.profit_target_amt)  and (opt.ltp > carry_till_expiry_price) :
+        if (tradingsymbol[-2:] in ('CE','PE')) and (opt.quantity < 0) and (opt.mtm > opt.profit_target_amt) and (qty != 0) :
             iLog(strMsgSuffix + f" Placing Profit Booking Squareoff order for tradingsymbol={tradingsymbol}, qty={qty}",True)
             if place_order(kiteuser,tradingsymbol=tradingsymbol,qty=qty,limit_price=0.0,transaction_type=kite.TRANSACTION_TYPE_BUY,tag="PartialBooking",exchange=opt.exchange):
                 iLog(strMsgSuffix + f" Marked {tradingsymbol} as booked")
@@ -2576,16 +2600,15 @@ for name, value in list(global_vars.items()):
 ################# Test Area Start #########################
 # strategy1()
 # for kiteuser in kite_users:
-    # place_BSE_option_orders_fixed(kiteuser)
-    # process_orders(kiteuser)
-    # place_NSE_option_orders_fixed(kiteuser)
-    # book_profit_eod(kiteuser) 
-# place_NSE_option_orders_fixed(kite_users[0])
-# # book_profit_PERC(kite_users[0],perc=10)
-# adjust_orders()
-# buy_sell_futures()
-# expiry_spike_strategy("SENSEX")
-# get_options()
+#     # place_BSE_option_orders_fixed(kiteuser)
+#     # process_orders(kiteuser)
+#     # place_NSE_option_orders_fixed(kiteuser)
+#     # book_profit_eod(kiteuser) 
+
+#     risk_profile = kiteuser['risk_profile']
+#     dict_nifty_ce, dict_nifty_pe = get_options_NSE(risk_profile) 
+#     instrument_token = dict_nifty_ce['instrument_token'] 
+#     dict_pivot_points = get_pivot_points(instrument_token)
 
 # get_adv_dec_data()
 # print("Test Complete")
@@ -2646,12 +2669,12 @@ if mkt_opn_orders_enabled_global==1 and int(datetime.datetime.now().strftime("%H
         ltp_pe1 = round(ltp_pe - delta_points)
         ce_pe_both = "BOTH"
     elif nifty_change_points >100 and nifty_change_points<=200:
-        delta_points = abs(nifty_change_points)*0.5
+        delta_points = abs(nifty_change_points)*0.45
         ltp_ce1 = round(ltp_ce + delta_points)
         ltp_pe1 = round(ltp_pe - delta_points)
         ce_pe_both = "CE"
     elif nifty_change_points >200:
-        delta_points = abs(nifty_change_points)*0.7
+        delta_points = abs(nifty_change_points)*0.6
         ltp_ce1 = round(ltp_ce + delta_points)
         ltp_pe1 = round(ltp_pe - delta_points)
         ce_pe_both = "CE"
@@ -2663,12 +2686,12 @@ if mkt_opn_orders_enabled_global==1 and int(datetime.datetime.now().strftime("%H
         ltp_pe1 = round(ltp_pe + delta_points)
         ce_pe_both = "BOTH"
     elif nifty_change_points <-100 and nifty_change_points>=-200:
-        delta_points = abs(nifty_change_points)*0.5
+        delta_points = abs(nifty_change_points)*0.45
         ltp_ce1 = round(ltp_ce - delta_points)
         ltp_pe1 = round(ltp_pe + delta_points)
         ce_pe_both = "PE"   
     elif nifty_change_points <-200:
-        delta_points = abs(nifty_change_points)*0.7
+        delta_points = abs(nifty_change_points)*0.6
         ltp_ce1 = round(ltp_ce - delta_points)
         ltp_pe1 = round(ltp_pe + delta_points)
         ce_pe_both = "PE"
