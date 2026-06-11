@@ -1,3 +1,4 @@
+version = "1.5.4.35w"
 # First time for each user you need to use the below url with apikey and authorize manually in the browser
 # https://kite.trade/connect/login?api_key=your_api_key
 
@@ -29,7 +30,6 @@
 #TODO book_profit_PERC to be revisited for Buy
 #TODO Bear Call Spread implementation 
 
-version = "1.5.4.33w"
 # Kite bypass api video (from TradeViaPython)
 # https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
 
@@ -1001,8 +1001,11 @@ def process_orders(kiteuser,flg_place_orders=False):
     # 3. If existing positions:
     #       3.2 place orders for existing position if not already present based on pivot points higher leves (mean reversion)
     #       
-    strMsgSuffix = f"[{kiteuser['userid_masked']}]| process_orders(): auto_profit_booking={kiteuser['auto_profit_booking']}" 
+    strMsgSuffix = f"[{kiteuser['userid_masked']}]| process_orders(): " 
     iLog(strMsgSuffix)
+
+    iLog(strMsgSuffix + f"auto_profit_booking={kiteuser['auto_profit_booking']}")
+
 
     mtm = 0
     pos = 0
@@ -1010,7 +1013,11 @@ def process_orders(kiteuser,flg_place_orders=False):
     # Check MTM price with the actual on portal
     df_pos = get_positions(kiteuser)
     # iLog(f"df_pos={df_pos}")
-    
+
+    # Print existing positions in log
+    if df_pos:    
+        for opt in df_pos.itertuples():
+            iLog(strMsgSuffix + f" Current Position : tradingsymbol={tradingsymbol} opt.quantity={opt.quantity} opt.ltp={opt.ltp} opt.mtm={opt.mtm} opt.profit_target_amt={opt.profit_target_amt}")
 
     if df_pos.quantity.abs().max()<=1: return
     # if abs(max(df_pos.quantity))<=1: return
@@ -1245,7 +1252,7 @@ def book_profit_PERC(kiteuser,df_pos):
         iLog(strMsgSuffix + f" exchange={opt.exchange} tradingsymbol={tradingsymbol} opt.quantity={opt.quantity} qty={qty} opt.ltp={opt.ltp} carry_till_expiry_price={carry_till_expiry_price} opt.mtm={opt.mtm} opt.profit_target_amt={opt.profit_target_amt}")
         
         # Need to provision for partial profit booking
-        if (tradingsymbol[-2:] in ('CE','PE')) and (opt.quantity < 0) and (opt.mtm > opt.profit_target_amt) and (qty != 0) :
+        if (tradingsymbol[-2:] in ('CE','PE')) and (opt.quantity < 0) and (opt.mtm > opt.profit_target_amt) :
             iLog(strMsgSuffix + f" Placing Profit Booking Squareoff order for tradingsymbol={tradingsymbol}, qty={qty}",True)
             if place_order(kiteuser,tradingsymbol=tradingsymbol,qty=qty,limit_price=0.0,transaction_type=kite.TRANSACTION_TYPE_BUY,tag="PartialBooking",exchange=opt.exchange):
                 iLog(strMsgSuffix + f" Marked {tradingsymbol} as booked")
@@ -2593,7 +2600,7 @@ primitive_and_structures = (int, float, bool, str, dict, list, set, tuple, datet
 iLog(strmsgSuffix + "Global Variables and their values:")
 global_vars = globals()
 for name, value in list(global_vars.items()):
-    if isinstance(value, primitive_and_structures) and not name.startswith("__") and name not in ['user','global_vars','primitive_and_structures','dict_token_expiry','kite_users']:
+    if isinstance(value, primitive_and_structures) and not name.startswith("__") and name not in ['user','global_vars','primitive_and_structures','dict_token_expiry','kite_users','kite_users_all']:
         iLog(strmsgSuffix + f"{name} = {value}")
 
 
