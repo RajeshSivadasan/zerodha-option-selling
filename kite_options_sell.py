@@ -1,4 +1,4 @@
-version = "1.5.4.35w"
+version = "1.5.4.36w"
 # First time for each user you need to use the below url with apikey and authorize manually in the browser
 # https://kite.trade/connect/login?api_key=your_api_key
 
@@ -1015,9 +1015,9 @@ def process_orders(kiteuser,flg_place_orders=False):
     # iLog(f"df_pos={df_pos}")
 
     # Print existing positions in log
-    if df_pos:    
+    if not df_pos.empty:    
         for opt in df_pos.itertuples():
-            iLog(strMsgSuffix + f" Current Position : tradingsymbol={tradingsymbol} opt.quantity={opt.quantity} opt.ltp={opt.ltp} opt.mtm={opt.mtm} opt.profit_target_amt={opt.profit_target_amt}")
+            iLog(strMsgSuffix + f" Current Position : tradingsymbol={opt.tradingsymbol} opt.quantity={opt.quantity} opt.ltp={opt.ltp} opt.mtm={opt.mtm} opt.profit_target_amt={opt.profit_target_amt}")
 
     if df_pos.quantity.abs().max()<=1: return
     # if abs(max(df_pos.quantity))<=1: return
@@ -2741,6 +2741,7 @@ while cur_HHMM >= 915 and cur_HHMM < 1531:
 
     # Get Volatility index
     # india_vix = kite.ltp('NSE:INDIA VIX')['NSE:INDIA VIX']['last_price']
+    iLog(strmsgSuffix + f"India VIX : {kite.ltp('NSE:INDIA VIX')['NSE:INDIA VIX']['last_price']}")
 
     t1 = time.time()
 
