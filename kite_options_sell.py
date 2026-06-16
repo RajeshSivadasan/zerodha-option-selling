@@ -1,4 +1,4 @@
-version = "1.5.4.36w"
+version = "1.5.4.37w"
 # First time for each user you need to use the below url with apikey and authorize manually in the browser
 # https://kite.trade/connect/login?api_key=your_api_key
 
@@ -2140,6 +2140,7 @@ def calculate_realised_pnl(positions):
     return round(total_realised_pnl, 2)
 
 
+
 ######## Strategy 1: Sell both CE and PE @<=15
 # No SL, only Mean reversion(averaging) to be applied for leg with -ve MTM
 
@@ -2243,8 +2244,6 @@ sensex_risk_L_ltp3_lst = cfg.get("info", "sensex_risk_L_ltp3").split(",") # 90.0
 sensex_risk_L_ltp4_lst = cfg.get("info", "sensex_risk_L_ltp4").split(",") # 120.0 , 2
 sensex_risk_L_ltp5_lst = cfg.get("info", "sensex_risk_L_ltp5").split(",") # 150.0 , 2
 
-short_strangle_time = int(cfg.get("info", "short_strangle_time"))   # 925
-short_strangle_flag = False
 
 # Time interval in seconds. Order processing happens after every interval seconds
 interval_seconds = int(cfg.get("info", "interval_seconds"))   # 30
@@ -2665,8 +2664,13 @@ if mkt_opn_orders_enabled_global==1 and int(datetime.datetime.now().strftime("%H
     # To be removed later, just for testing
     iLog(strmsgSuffix + f"Nifty change points at market open = {nifty_change_points} and OTM strikes are CE: {ts_ce} and PE: {ts_pe}",True)
 
-    ltp_data = kite.ltp(["NFO:"+ts_ce, "NFO:"+ts_pe])
-    ltp_ce, ltp_pe = ltp_data["NFO:"+ts_ce]['last_price'], ltp_data["NFO:"+ts_pe]['last_price']
+    # ltp_data = kite.ltp(["NFO:"+ts_ce, "NFO:"+ts_pe])
+    ltp_data = kite.quote(["NFO:"+ts_ce, "NFO:"+ts_pe])
+    ltp_data = ltp_ce, ltp_pe = ltp_data["NFO:"+ts_ce]['last_price'], ltp_data["NFO:"+ts_pe]['last_price']
+
+    # Get circuit limits for the strikes to be traded and accordingly place orders within the limits 
+    lower_circuit_limit_ce, upper_circuit_limit_ce = ltp_data["NFO:"+ts_ce]['lower_circuit_limit'], ltp_data["NFO:"+ts_ce]['upper_circuit_limit']
+    lower_circuit_limit_pe, upper_circuit_limit_pe = ltp_data["NFO:"+ts_pe]['lower_circuit_limit'], ltp_data["NFO:"+ts_pe]['upper_circuit_limit']
 
     ce_pe_both = "BOTH"
     # -- For Gap up scenarios
@@ -2683,8 +2687,11 @@ if mkt_opn_orders_enabled_global==1 and int(datetime.datetime.now().strftime("%H
     elif nifty_change_points >200:
         delta_points = abs(nifty_change_points)*0.6
         ltp_ce1 = round(ltp_ce + delta_points)
+        if upper_circuit_limit_ce > ltp_ce1: ltp_ce1 = upper_circuit_limit_ce - 5
         ltp_pe1 = round(ltp_pe - delta_points)
         ce_pe_both = "CE"
+
+
 
     # -- For Gap down scenarios
     elif nifty_change_points< 0 and nifty_change_points>=-100:
@@ -2701,7 +2708,9 @@ if mkt_opn_orders_enabled_global==1 and int(datetime.datetime.now().strftime("%H
         delta_points = abs(nifty_change_points)*0.6
         ltp_ce1 = round(ltp_ce - delta_points)
         ltp_pe1 = round(ltp_pe + delta_points)
+        if upper_circuit_limit_pe > ltp_pe1: ltp_pe1 = upper_circuit_limit_pe - 5
         ce_pe_both = "PE"
+
 
     iLog(strmsgSuffix + f"delta_points = {delta_points} ltp_ce = {ltp_ce}, ltp_pe = {ltp_pe} ltp_ce1 = {ltp_ce1}, ltp_pe1 = {ltp_pe1}",True)
 
@@ -2741,7 +2750,7 @@ while cur_HHMM >= 915 and cur_HHMM < 1531:
 
     # Get Volatility index
     # india_vix = kite.ltp('NSE:INDIA VIX')['NSE:INDIA VIX']['last_price']
-    iLog(strmsgSuffix + f"India VIX : {kite.ltp('NSE:INDIA VIX')['NSE:INDIA VIX']['last_price']}")
+    # iLog(strmsgSuffix + f"India VIX : {kite.ltp('NSE:INDIA VIX')['NSE:INDIA VIX']['last_price']}")
 
     t1 = time.time()
 
