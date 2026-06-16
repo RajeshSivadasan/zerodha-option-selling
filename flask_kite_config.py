@@ -3,14 +3,19 @@ import configparser
 import os
 import glob
 import subprocess
+import re
+from datetime import datetime
+from collections import defaultdict
 
 app = Flask(__name__)
 app.secret_key = 'your_secret_key_here'  # Change this!
 INI_FILE = r'kite_options_sell.ini'
+LOG_DIR = os.environ.get('KITE_LOG_DIR', './log')
+DASHBOARD_REFRESH_SECONDS = 120  # 3 minutes
 
 # --- Simple Auth ---
-USERNAME = 'xxxxx'
-PASSWORD = 'xxxxxxx'  # Change this!
+USERNAME = 'admin'
+PASSWORD = '9922902281'  # Change this!
 
 def login_required(f):
     from functools import wraps
@@ -58,8 +63,9 @@ TEMPLATE_INDEX = """
     <li class="list-group-item"><a href="{{ url_for('show_info') }}">Edit [info]</a></li>
     <li class="list-group-item"><a href="{{ url_for('show_realtime') }}">Edit [realtime]</a></li>
     <li class="list-group-item"><a href="{{ url_for('list_users_html') }}">Edit Users</a></li>
+    <li class="list-group-item"><a href="{{ url_for('dashboard') }}">Algo Dashboard</a></li>
   </ul>
-  <div class="mt-3 d-flex gap-2">
+  <div class="mt-3 d-flex gap-2 flex-wrap">
     <form action="{{ url_for('show_log') }}" method="get">
       <button type="submit" class="btn btn-info">Show Latest Log File</button>
     </form>
@@ -186,6 +192,483 @@ TEMPLATE_LOGIN = """
     <button type="submit" class="btn btn-primary">Login</button>
   </form>
 </div>
+</body>
+</html>
+"""
+
+
+# --- Dashboard helpers ---
+def get_latest_log_file():
+    """Return the newest .log file from LOG_DIR, or None if not available."""
+    log_files = sorted(
+        glob.glob(os.path.join(LOG_DIR, "*.log")),
+        key=os.path.getmtime,
+        reverse=True
+    )
+    return log_files[0] if log_files else None
+
+
+def safe_float(value, default=0.0):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def safe_int(value, default=0):
+    try:
+        return int(float(value))
+    except (TypeError, ValueError):
+        return default
+
+
+def parse_log_datetime(line):
+    # Log format starts like: 2026-06-04 09:20:04.128565|...
+    try:
+        return datetime.strptime(line.split('|', 1)[0], "%Y-%m-%d %H:%M:%S.%f")
+    except Exception:
+        return None
+
+
+def read_latest_log_tail(max_chars=500000):
+    """Read only the tail of the latest log for dashboard performance."""
+    log_file = get_latest_log_file()
+    if not log_file:
+        return None, ""
+    try:
+        with open(log_file, "r", encoding="utf-8", errors="ignore") as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            f.seek(max(0, size - max_chars))
+            return log_file, f.read()
+    except Exception as exc:
+        return log_file, f"Error reading log file: {exc}"
+
+
+def parse_dashboard_data():
+  """Parse latest algo log and return dashboard-friendly summary data."""
+  log_file = get_latest_log_file()
+
+  # Read a small header (first N lines) and a larger tail to catch EOD/final prints.
+  first_lines = ""
+  last_part = ""
+  if log_file:
+    try:
+      with open(log_file, "r", encoding="utf-8", errors="ignore") as f:
+        for _ in range(300):
+          try:
+            first_lines += next(f)
+          except StopIteration:
+            break
+    except Exception:
+      first_lines = ""
+
+    try:
+      # Increase tail window to capture end-of-day/final-position blocks
+      with open(log_file, "rb") as f:
+        size = os.path.getsize(log_file)
+        f.seek(max(0, size - 500000))
+        last_part = f.read().decode("utf-8", "ignore")
+    except Exception:
+      last_part = ""
+
+  content = first_lines + "\n" + last_part
+ 
+    
+  lines = content.splitlines()
+
+  users = defaultdict(lambda: {
+        "login": "UNKNOWN",
+        "trading": "UNKNOWN",
+        "auto_profit_booking": "UNKNOWN",
+        "latest_mtm": 0.0,
+        "realised": 0.0,
+        "net_position": 0,
+        "last_seen": "",
+        "order_attempts": 0,
+        "order_errors": 0,
+        "status": "secondary",
+    })
+
+  mtm_series = []
+  order_attempts = []
+  order_errors = []
+  profit_checks = []
+  alerts = []
+  market = {
+      "nifty_atm": None,
+      "sensex_atm": None,
+      "india_vix": None,
+      "nifty_open_change": None,
+      "selected_ce": None,
+      "selected_pe": None,
+      "current_expiry": None,
+      "next_expiry": None,
+      "version": None,
+      "algo_start_time": None,
+      "last_log_time": None,
+      "log_file": os.path.basename(log_file) if log_file else "No log file found",
+  }
+
+  last_order_by_user = {}
+
+  for line in lines:
+      ts = parse_log_datetime(line)
+      ts_text = ts.strftime("%H:%M:%S") if ts else ""
+      if ts_text:
+          market["last_log_time"] = ts_text
+
+      user_match = re.search(r"\|\[([^\]]+)\]\|", line)
+      user = user_match.group(1) if user_match else None
+
+      if "Starting Algo" in line:
+          market["algo_start_time"] = line.split('|', 1)[0]
+          v = re.search(r"Starting Algo \((.*?)\)", line)
+          if v:
+              market["version"] = v.group(1)
+
+      m = re.search(r"Nifty ATM : (\d+) Sensex ATM : (\d+) India VIX : ([\d.]+)", line)
+      if m:
+          market["nifty_atm"] = safe_int(m.group(1))
+          market["sensex_atm"] = safe_int(m.group(2))
+          market["india_vix"] = safe_float(m.group(3))
+
+      m = re.search(r"next_expiry_date = ([\d-]+)", line)
+      if m:
+          market["next_expiry"] = m.group(1)
+      m = re.search(r"curr_expiry_date = ([\d-]+)", line)
+      if m:
+          market["current_expiry"] = m.group(1)
+
+      m = re.search(r"Nifty change points at market open = ([\-\d.]+).*CE: (\S+) and PE: (\S+)", line)
+      if m:
+          market["nifty_open_change"] = safe_float(m.group(1))
+          market["selected_ce"] = m.group(2)
+          market["selected_pe"] = m.group(3)
+
+      if user:
+          users[user]["last_seen"] = ts_text or users[user]["last_seen"]
+
+      if "User Logged in successfuly" in line and user:
+          users[user]["login"] = "OK"
+      if "Logged in successfuly" in line and user:
+          users[user]["login"] = "OK"
+      if "active in Trading" in line:
+          m = re.search(r"User (\S+) is active in Trading", line)
+          if m:
+              users[m.group(1)]["trading"] = "ENABLED"
+
+      m = re.search(r"\[(.*?)\].*process_orders\(\): auto_profit_booking=(\d+)", line)
+      if m:
+          users[m.group(1)]["auto_profit_booking"] = "ON" if m.group(2) == "1" else "OFF"
+
+      m = re.search(r"\[(.*?)\].*mtm = ([\-\d.]+) Realised = ([\-\d.]+) net_position = ([\-\d.]+)", line)
+      if m:
+          client = m.group(1)
+          mtm = safe_float(m.group(2))
+          realised = safe_float(m.group(3))
+          net_position = safe_int(m.group(4))
+          users[client]["latest_mtm"] = mtm
+          users[client]["realised"] = realised
+          users[client]["net_position"] = net_position
+          mtm_series.append({
+              "time": ts_text,
+              "client": client,
+              "mtm": mtm,
+              "realised": realised,
+              "net_position": net_position,
+          })
+
+      m = re.search(r"\[(.*?)\].*place_order\(\): Placing order : tradingsymbol=(.*?), qty=(\d+), limit_price=([\d.]+), transaction_type=(\w+)", line)
+      if m:
+          client = m.group(1)
+          order = {
+              "time": ts_text,
+              "client": client,
+              "tradingsymbol": m.group(2),
+              "qty": safe_int(m.group(3)),
+              "limit_price": safe_float(m.group(4)),
+              "transaction_type": m.group(5),
+          }
+          order_attempts.append(order)
+          last_order_by_user[client] = order
+          users[client]["order_attempts"] += 1
+
+      m = re.search(r"\[(.*?)\].*place_order\(\): Error placing order\. (.*)", line)
+      if m:
+          client = m.group(1)
+          last_order = last_order_by_user.get(client, {})
+          err = {
+              "time": ts_text,
+              "client": client,
+              "error": m.group(2),
+              "tradingsymbol": last_order.get("tradingsymbol", ""),
+              "qty": last_order.get("qty", ""),
+              "limit_price": last_order.get("limit_price", ""),
+              "transaction_type": last_order.get("transaction_type", ""),
+          }
+          order_errors.append(err)
+          users[client]["order_errors"] += 1
+
+      # # Match book_profit_PERC() log lines (and tolerate both 'tradingsymbol' and 'opt.tradingsymbol')
+      # m = re.search(r"\[(.*?)\].*book_profit_PERC\(\):\s*exchange=(\S+)\s+(?:opt\.)?tradingsymbol=(\S+)\s+opt.quantity=([\-\d.]+)\s+qty=([\d.]+)\s+opt.ltp=([\-\d.]+).*?opt.mtm=([\-\d.]+).*?opt.profit_target_amt=([\-\d.]+)", line)
+      # if m:
+      #     mtm = safe_float(m.group(7))
+      #     target = safe_float(m.group(8))
+      #     progress = round((mtm / target) * 100, 2) if target else 0
+      #     profit_checks.append({
+      #         "time": ts_text,
+      #         "client": m.group(1),
+      #         "exchange": m.group(2),
+      #         "tradingsymbol": m.group(3),
+      #         "quantity": safe_int(m.group(4)),
+      #         "book_qty": safe_int(m.group(5)),
+      #         "ltp": safe_float(m.group(6)),
+      #         "mtm": mtm,
+      #         "target": target,
+      #         "progress": progress,
+      #     })
+      # else:
+      # Fallback: parse "Current Position :" lines emitted by process_orders()
+      m2 = re.search(r"\[(.*?)\].*process_orders\(\):\s*Current Position\s*:\s*tradingsymbol=(\S+)\s+opt.quantity=([\-\d.]+)\s+opt.ltp=([\-\d.]+).*?opt.mtm=([\-\d.]+).*?opt.profit_target_amt=([\-\d.]+)", line)
+      if m2:
+          client = m2.group(1)
+          trad = m2.group(2)
+          qty = safe_int(m2.group(3))
+          ltp = safe_float(m2.group(4))
+          mtm_val = safe_float(m2.group(5))
+          target = safe_float(m2.group(6))
+          progress = round((mtm_val / target) * 100, 2) if target else 0
+          profit_checks.append({
+              "time": ts_text,
+              "client": client,
+              "exchange": "",
+              "tradingsymbol": trad,
+              "quantity": qty,
+              "book_qty": abs(qty),
+              "ltp": ltp,
+              "mtm": mtm_val,
+              "target": target,
+              "progress": progress,
+          })
+
+  # Keep latest profit check per client + symbol only.
+  latest_profit = {}
+  for row in profit_checks:
+      latest_profit[(row["client"], row["tradingsymbol"])] = row
+  profit_checks = list(latest_profit.values())
+
+  # Compute total MTM per client and build subtotal rows
+  totals_by_client = defaultdict(float)
+  for row in profit_checks:
+    totals_by_client[row["client"]] += row.get("mtm", 0)
+
+  ordered_checks = []
+  for client in sorted({r["client"] for r in profit_checks}):
+    client_rows = [r for r in profit_checks if r["client"] == client]
+    client_rows = sorted(client_rows, key=lambda x: x.get("tradingsymbol", ""))
+    for r in client_rows:
+      ordered_checks.append({**r, "is_subtotal": False})
+    ordered_checks.append({
+      "client": client,
+      "tradingsymbol": "Subtotal",
+      "quantity": "",
+      "ltp": "",
+      "mtm": totals_by_client.get(client, 0),
+      "target": "",
+      "progress": "",
+      "is_subtotal": True,
+    })
+  profit_checks = ordered_checks
+
+  user_rows = []
+  for client, data in sorted(users.items()):
+      if data["order_errors"] > 0:
+          data["status"] = "danger"
+          alerts.append(f"{client}: {data['order_errors']} order error(s) found")
+      elif data["auto_profit_booking"] == "OFF":
+          data["status"] = "warning"
+          alerts.append(f"{client}: Auto profit booking is OFF")
+      elif data["trading"] == "UNKNOWN":
+          data["status"] = "secondary"
+      else:
+          data["status"] = "success"
+      row = {"client": client, **data}
+      user_rows.append(row)
+
+  summary = {
+      "clients": len(user_rows),
+      "logged_in": sum(1 for u in user_rows if u["login"] == "OK"),
+      "trading_enabled": sum(1 for u in user_rows if u["trading"] == "ENABLED"),
+      "total_mtm": round(sum(u["latest_mtm"] for u in user_rows), 2),
+      "total_realised": round(sum(u["realised"] for u in user_rows), 2),
+      "total_net_position": sum(u["net_position"] for u in user_rows),
+      "order_attempts": len(order_attempts),
+      "order_errors": len(order_errors),
+      "refresh_seconds": DASHBOARD_REFRESH_SECONDS,
+  }
+
+  return {
+      "summary": summary,
+      "market": market,
+      "users": user_rows,
+      "mtm_series": mtm_series[-300:],
+      "order_attempts": order_attempts[-100:],
+      "order_errors": order_errors[-100:],
+      "profit_checks": sorted(profit_checks, key=lambda x: (x["client"], x["tradingsymbol"])),
+      "alerts": alerts[:20],
+  }
+
+
+TEMPLATE_DASHBOARD = """  
+<!doctype html>
+<html lang="en">
+<head>
+  <title>Algo Dashboard</title>
+  <meta http-equiv="refresh" content="{{ data.summary.refresh_seconds }}">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    .metric-card { min-height: 110px; }
+    .metric-value { font-size: 1.7rem; font-weight: 700; }
+    .small-muted { font-size: 0.85rem; color: #6c757d; }
+    .table-sm td, .table-sm th { font-size: 0.88rem; }
+  </style>
+</head>
+<body class="bg-light">
+<div class="container-fluid mt-3 mb-5">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+      <h2 class="mb-0">Algo Dashboard</h2>
+      <div class="small-muted">Auto refresh every {{ data.summary.refresh_seconds // 60 }} minutes | Log: {{ data.market.log_file }} | Last log time: {{ data.market.last_log_time or '-' }}</div>
+    </div>
+    <div class="d-flex gap-2">
+    <button onclick="window.location.reload();"
+            class="btn btn-warning btn-sm">
+        ⟳ Refresh Dashboard
+    </button>
+
+      <a href="{{ url_for('dashboard_data') }}" class="btn btn-outline-info btn-sm" target="_blank">JSON</a>
+      <a href="{{ url_for('show_log') }}" class="btn btn-outline-secondary btn-sm">Show Log</a>
+      <a href="{{ url_for('index') }}" class="btn btn-secondary btn-sm">Back</a>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-md-2"><div class="card metric-card"><div class="card-body"><div class="small-muted">Clients</div><div class="metric-value">{{ data.summary.clients }}</div></div></div></div>
+    <div class="col-md-2"><div class="card metric-card"><div class="card-body"><div class="small-muted">Trading Enabled</div><div class="metric-value">{{ data.summary.trading_enabled }}</div></div></div></div>
+    <div class="col-md-2"><div class="card metric-card"><div class="card-body"><div class="small-muted">Total MTM</div><div class="metric-value {% if data.summary.total_mtm < 0 %}text-danger{% else %}text-success{% endif %}">₹{{ "{:,.0f}".format(data.summary.total_mtm) }}</div></div></div></div>
+    <div class="col-md-2"><div class="card metric-card"><div class="card-body"><div class="small-muted">Net Position</div><div class="metric-value">{{ data.summary.total_net_position }}</div></div></div></div>
+    <div class="col-md-2"><div class="card metric-card"><div class="card-body"><div class="small-muted">Order Errors</div><div class="metric-value {% if data.summary.order_errors > 0 %}text-danger{% else %}text-success{% endif %}">{{ data.summary.order_errors }}</div></div></div></div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-md-8">
+      <div class="card"><div class="card-header fw-bold">Client MTM Trend</div><div class="card-body">
+      <canvas id="mtmChart" height="90"></canvas></div></div>
+    </div>
+    <div class="col-md-4">
+      <div class="card h-100"><div class="card-header fw-bold">Market Context (@9:06 AM) </div><div class="card-body">
+        <table class="table table-sm">
+          <tr><th>Algo Version</th><td>{{ data.market.version or '-' }}</td></tr>
+          <tr><th>Started</th><td>{{ data.market.algo_start_time or '-' }}</td></tr>
+          <tr><th>NIFTY ATM</th><td>{{ data.market.nifty_atm or '-' }}</td></tr>
+          <tr><th>SENSEX ATM</th><td>{{ data.market.sensex_atm or '-' }}</td></tr>
+          <tr><th>India VIX</th><td>{{ data.market.india_vix or '-' }}</td></tr>
+          <tr><th>NIFTY Gap Points</th><td>{{ data.market.nifty_open_change or '-' }}</td></tr>
+          <tr><th>Selected CE/PE</th><td>{{ data.market.selected_ce or '-' }}<br>{{ data.market.selected_pe or '-' }}</td></tr>
+        </table>
+      </div></div>
+    </div>
+  </div>
+
+  {% if data.alerts %}
+  <div class="alert alert-warning">
+    <strong>Alerts:</strong>
+    {% for alert in data.alerts %}<div>{{ alert }}</div>{% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="card mb-3">
+    <div class="card-header fw-bold">Client Status</div>
+    <div class="card-body table-responsive">
+      <table class="table table-sm table-bordered align-middle">
+        <thead class="table-light"><tr><th>Client</th><th>Login</th><th>Trading</th><th>Auto Profit</th><th>Latest MTM</th><th>Realised</th><th>Net Position</th><th>Orders</th><th>Errors</th><th>Last Seen</th></tr></thead>
+        <tbody>
+        {% for u in data.users %}
+          <tr class="table-{{ u.status }}">
+            <td><strong>{{ u.client }}</strong></td><td>{{ u.login }}</td><td>{{ u.trading }}</td><td>{{ u.auto_profit_booking }}</td>
+            <td>₹{{ "{:,.2f}".format(u.latest_mtm) }}</td><td>₹{{ "{:,.2f}".format(u.realised) }}</td><td>{{ u.net_position }}</td>
+            <td>{{ u.order_attempts }}</td><td>{{ u.order_errors }}</td><td>{{ u.last_seen }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-md-6">
+      <div class="card"><div class="card-header fw-bold">Order Errors</div><div class="card-body table-responsive">
+        <table class="table table-sm table-bordered">
+          <thead class="table-light"><tr><th>Time</th><th>Client</th><th>Symbol</th><th>Qty</th><th>Price</th><th>Error</th></tr></thead>
+          <tbody>{% for e in data.order_errors %}<tr><td>{{ e.time }}</td><td>{{ e.client }}</td><td>{{ e.tradingsymbol }}</td><td>{{ e.qty }}</td><td>{{ e.limit_price }}</td><td>{{ e.error }}</td></tr>{% endfor %}</tbody>
+        </table>
+      </div></div>
+    </div>
+    <div class="col-md-6">
+      <div class="card"><div class="card-header fw-bold">Profit Target Progress</div><div class="card-body table-responsive">
+        <table class="table table-sm table-bordered">
+          <thead class="table-light"><tr><th>Client</th><th>Symbol</th><th class="text-end">Qty</th><th class="text-end">LTP</th><th class="text-end">MTM</th><th class="text-end">Target</th><th class="text-end">Progress</th></tr></thead>
+          <tbody>
+          {% for p in data.profit_checks %}
+            {% if p.is_subtotal %}
+              <tr class="table-secondary">
+                <td><strong>{{ p.client }}</strong></td>
+                <td><strong>Subtotal</strong></td>
+                <td></td>
+                <td></td>
+                <td class="text-end {% if p.mtm < 0 %}text-danger{% elif p.mtm > 0 %}text-success{% endif %}"><strong>₹{{ "{:,.0f}".format(p.mtm) }}</strong></td>
+                <td></td>
+                <td></td>
+              </tr>
+            {% else %}
+              <tr>
+              <td>{{ p.client }}</td>
+              <td>{{ p.tradingsymbol }}</td>
+              <td class="text-end">{{ p.quantity }}</td>
+              <td class="text-end">{{ p.ltp }}</td>
+              <td class="text-end {% if p.mtm < 0 %}text-danger{% elif p.mtm > 0 %}text-success{% endif %}">₹{{ "{:,.0f}".format(p.mtm) }}</td>
+              <td class="text-end">₹{{ "{:,.0f}".format(p.target) }}</td>
+              <td class="text-end {% if p.mtm < 0 %}text-danger{% elif p.mtm > 0 %}text-success{% endif %}">{{ p.progress }}%</td>
+              </tr>
+            {% endif %}
+          {% endfor %}
+          </tbody>
+        </table>
+      </div></div>
+    </div>
+  </div>
+</div>
+<script>
+const mtmRows = {{ data.mtm_series|tojson }};
+const clients = [...new Set(mtmRows.map(r => r.client))];
+const labels = [...new Set(mtmRows.map(r => r.time))];
+const datasets = clients.map(client => ({
+  label: client,
+  data: labels.map(t => {
+    const r = [...mtmRows].reverse().find(x => x.client === client && x.time === t);
+    return r ? r.mtm : null;
+  }),
+  spanGaps: true,
+  tension: 0.25
+}));
+new Chart(document.getElementById('mtmChart'), {
+  type: 'line',
+  data: { labels, datasets },
+  options: { responsive: true, plugins: { legend: { position: 'bottom' } }, scales: { y: { ticks: { callback: v => '₹' + v } } } }
+});
+</script>
 </body>
 </html>
 """
@@ -360,15 +843,14 @@ def update_realtime_json():
 @app.route('/show_log')
 @login_required
 def show_log():
-    log_dir = "./log"
-    log_files = sorted(glob.glob(os.path.join(log_dir, "*.log")), key=os.path.getmtime, reverse=True)
+    log_files = sorted(glob.glob(os.path.join(LOG_DIR, "*.log")), key=os.path.getmtime, reverse=True)
     log_content = ""
     log_file_name = ""
     if log_files:
         log_file_name = os.path.basename(log_files[0])
         try:
             with open(log_files[0], "r", encoding="utf-8", errors="ignore") as f:
-                log_content = f.read()[-10000:]  # Show last 10,000 chars for performance
+                log_content = f.read()[-50000:]  # Show last 50,000 chars for performance
         except Exception as e:
             log_content = f"Error reading log file: {e}"
     else:
@@ -397,14 +879,26 @@ def show_log():
 @app.route('/download_log')
 @login_required
 def download_log():
-    log_dir = "./log"
-    log_files = sorted(glob.glob(os.path.join(log_dir, "*.log")), key=os.path.getmtime, reverse=True)
+    log_files = sorted(glob.glob(os.path.join(LOG_DIR, "*.log")), key=os.path.getmtime, reverse=True)
     if log_files:
         log_file_path = log_files[0]
         return send_file(log_file_path, as_attachment=True)
     else:
         flash("No log files found.")
         return redirect(url_for('index'))
+
+
+@app.route('/dashboard')
+@login_required
+def dashboard():
+    data = parse_dashboard_data()
+    return render_template_string(TEMPLATE_DASHBOARD, data=data)
+
+
+@app.route('/dashboard_data')
+@login_required
+def dashboard_data():
+    return jsonify(parse_dashboard_data())
 
 # --- Add route to rerun the program ---
 @app.route('/rerun_program', methods=['POST'])
