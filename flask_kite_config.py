@@ -573,7 +573,7 @@ TEMPLATE_DASHBOARD = """
     </div>
 
     <div class="col-md-6">
-      <div class="card" id="profitProgressCard"><div class="card-header fw-bold bg-primary-subtle">Profit Target Progress</div><div class="card-body table-responsive">
+      <div class="card" id="profitProgressCard"><div class="card-header fw-bold bg-primary-subtle">Current Positions</div><div class="card-body table-responsive">
         <table class="table table-sm table-bordered">
           <thead class="table-light"><tr><th>Client</th><th>Symbol</th><th class="text-center">Qty</th><th class="text-end">LTP</th><th class="text-end">MTM</th><th class="text-end">Target</th><th class="text-end">Progress</th></tr></thead>
           <tbody>
