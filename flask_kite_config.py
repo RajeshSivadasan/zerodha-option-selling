@@ -60,7 +60,7 @@ TEMPLATE_INDEX = """
   {% endwith %}
   <p><a href="{{ url_for('logout') }}" class="btn btn-secondary btn-sm">Logout</a></p>
   <ul class="list-group">
-    <li class="list-group-item"><a href="{{ url_for('show_info') }}">Edit [info]</a></li>
+    <li class="list-group-item"><a href="{{ url_for('show_info') }}">Edit [info] (Global Settings)</a></li>
     <li class="list-group-item"><a href="{{ url_for('show_realtime') }}">Edit [realtime]</a></li>
     <li class="list-group-item"><a href="{{ url_for('list_users_html') }}">Edit Users</a></li>
     <li class="list-group-item"><a href="{{ url_for('dashboard') }}">Algo Dashboard</a></li>
@@ -273,14 +273,14 @@ def parse_dashboard_data():
       last_part = ""
 
   content = first_lines + "\n" + last_part
- 
+
     
   lines = content.splitlines()
 
   users = defaultdict(lambda: {
-        "login": "UNKNOWN",
-        "trading": "UNKNOWN",
-        "auto_profit_booking": "UNKNOWN",
+        "login": "-",
+        "trading": "-",
+        "auto_profit_booking": "-",
         "latest_mtm": 0.0,
         "realised": 0.0,
         "net_position": 0,
@@ -349,9 +349,9 @@ def parse_dashboard_data():
       if user:
           users[user]["last_seen"] = ts_text or users[user]["last_seen"]
 
-      if "User Logged in successfuly" in line and user:
+      if "User Logged in successfully" in line and user:
           users[user]["login"] = "OK"
-      if "Logged in successfuly" in line and user:
+      if "Logged in successfully" in line and user:
           users[user]["login"] = "OK"
       if "active in Trading" in line:
           m = re.search(r"User (\S+) is active in Trading", line)
@@ -489,7 +489,7 @@ def parse_dashboard_data():
       elif data["auto_profit_booking"] == "OFF":
           data["status"] = "warning"
           alerts.append(f"{client}: Auto profit booking is OFF")
-      elif data["trading"] == "UNKNOWN":
+      elif data["trading"] == "-":
           data["status"] = "secondary"
       else:
           data["status"] = "success"
@@ -515,9 +515,12 @@ def parse_dashboard_data():
       "mtm_series": mtm_series[-300:],
       "order_attempts": order_attempts[-100:],
       "order_errors": order_errors[-100:],
-      "profit_checks": sorted(profit_checks, key=lambda x: (x["client"], x["tradingsymbol"])),
+      # Keep the ordering produced above (client rows followed by Subtotal row)
+      # rather than re-sorting which can move the Subtotal row into the
+      # alphabetical symbol order for the client.
+      "profit_checks": profit_checks,
       "alerts": alerts[:20],
-  }
+    }
 
 
 TEMPLATE_DASHBOARD = """  
@@ -593,13 +596,18 @@ TEMPLATE_DASHBOARD = """
     <div class="card-header fw-bold">Client Status</div>
     <div class="card-body table-responsive">
       <table class="table table-sm table-bordered align-middle">
-        <thead class="table-light"><tr><th>Client</th><th>Login</th><th>Trading</th><th>Auto Profit</th><th>Latest MTM</th><th>Realised</th><th>Net Position</th><th>Orders</th><th>Errors</th><th>Last Seen</th></tr></thead>
+        <thead class="table-light"><tr><th>Client</th><th>Login</th><th>Trading</th><th>Auto Profit</th><th class="text-end">Latest MTM</th><th class="text-end">Realised</th><th class="text-center">Net Position</th><th>Orders</th><th>Errors</th><th>Last Seen</th></tr></thead>
         <tbody>
         {% for u in data.users %}
           <tr class="table-{{ u.status }}">
-            <td><strong>{{ u.client }}</strong></td><td>{{ u.login }}</td><td>{{ u.trading }}</td><td>{{ u.auto_profit_booking }}</td>
-            <td>₹{{ "{:,.2f}".format(u.latest_mtm) }}</td><td>₹{{ "{:,.2f}".format(u.realised) }}</td><td>{{ u.net_position }}</td>
-            <td>{{ u.order_attempts }}</td><td>{{ u.order_errors }}</td><td>{{ u.last_seen }}</td>
+            <td><strong>{{ u.client }}</strong></td><td>{{ u.login }}</td>
+            <td>{{ u.trading }}</td><td>{{ u.auto_profit_booking }}</td>
+            <td class="text-end {% if u.latest_mtm < 0 %}text-danger{% elif u.latest_mtm > 0 %}text-success{% endif %}">₹{{ "{:,.0f}".format(u.latest_mtm) }}</td>
+            <td class="text-end {% if u.realised < 0 %}text-danger{% elif u.realised > 0 %}text-success{% endif %}">₹{{ "{:,.0f}".format(u.realised) }}</td>
+            <td class="text-center">{{ u.net_position }}</td>
+            <td>{{ u.order_attempts }}</td>
+            <td>{{ u.order_errors }}</td>
+            <td>{{ u.last_seen }}</td>
           </tr>
         {% endfor %}
         </tbody>
@@ -619,7 +627,7 @@ TEMPLATE_DASHBOARD = """
     <div class="col-md-6">
       <div class="card"><div class="card-header fw-bold">Profit Target Progress</div><div class="card-body table-responsive">
         <table class="table table-sm table-bordered">
-          <thead class="table-light"><tr><th>Client</th><th>Symbol</th><th class="text-end">Qty</th><th class="text-end">LTP</th><th class="text-end">MTM</th><th class="text-end">Target</th><th class="text-end">Progress</th></tr></thead>
+          <thead class="table-light"><tr><th>Client</th><th>Symbol</th><th class="text-center">Qty</th><th class="text-end">LTP</th><th class="text-end">MTM</th><th class="text-end">Target</th><th class="text-end">Progress</th></tr></thead>
           <tbody>
           {% for p in data.profit_checks %}
             {% if p.is_subtotal %}
@@ -636,7 +644,7 @@ TEMPLATE_DASHBOARD = """
               <tr>
               <td>{{ p.client }}</td>
               <td>{{ p.tradingsymbol }}</td>
-              <td class="text-end">{{ p.quantity }}</td>
+              <td class="text-center">{{ p.quantity }}</td>
               <td class="text-end">{{ p.ltp }}</td>
               <td class="text-end {% if p.mtm < 0 %}text-danger{% elif p.mtm > 0 %}text-success{% endif %}">₹{{ "{:,.0f}".format(p.mtm) }}</td>
               <td class="text-end">₹{{ "{:,.0f}".format(p.target) }}</td>
