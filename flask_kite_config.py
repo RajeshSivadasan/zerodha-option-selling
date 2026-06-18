@@ -314,7 +314,7 @@ def parse_dashboard_data():
 
   for line in lines:
       ts = parse_log_datetime(line)
-      ts_text = ts.strftime("%H:%M:%S") if ts else ""
+      ts_text = ts.strftime("%H:%M") if ts else ""
       if ts_text:
           market["last_log_time"] = ts_text
 
@@ -322,7 +322,8 @@ def parse_dashboard_data():
       user = user_match.group(1) if user_match else None
 
       if "Starting Algo" in line:
-          market["algo_start_time"] = line.split('|', 1)[0]
+          # market["algo_start_time"] = line.split('|', 1)[0]
+          market["algo_start_time"] = line.split('|', 1)[0].split('.')[0].strip()
           v = re.search(r"Starting Algo \((.*?)\)", line)
           if v:
               market["version"] = v.group(1)
@@ -539,11 +540,11 @@ TEMPLATE_DASHBOARD = """
   </style>
 </head>
 <body class="bg-light">
-<div class="container-fluid mt-3 mb-5">
+<div class="container-fluid bg-body-secondary">
   <div class="d-flex justify-content-between align-items-center mb-3">
     <div>
-      <h2 class="mb-0">Algo Dashboard</h2>
-      <div class="small-muted">Auto refresh every {{ data.summary.refresh_seconds // 60 }} minutes | Log: {{ data.market.log_file }} | Last log time: {{ data.market.last_log_time or '-' }}</div>
+      <h2 class="mb-0 mt-2">Algo Dashboard</h2>
+      <div class="small-muted"><b>Algo Version:</b> {{ data.market.version or '-' }} | <b>Started:</b> {{ data.market.algo_start_time or '-' }} | <b>Auto refresh every:</b> {{ data.summary.refresh_seconds // 60 }} minutes | <b>Log:</b> {{ data.market.log_file }} | <b>Last log time:</b> {{ data.market.last_log_time or '-' }}| <b>Nifty Gap:</b> {{ data.market.nifty_open_change or '-' }}</div>
     </div>
     <div class="d-flex gap-2">
     <button onclick="window.location.reload();"
@@ -566,66 +567,13 @@ TEMPLATE_DASHBOARD = """
   </div>
 
   <div class="row g-3 mb-3">
-    <div class="col-md-8">
-      <div class="card"><div class="card-header fw-bold">Client MTM Trend</div><div class="card-body">
-      <canvas id="mtmChart" height="90"></canvas></div></div>
-    </div>
-    <div class="col-md-4">
-      <div class="card h-100"><div class="card-header fw-bold">Market Context (@9:06 AM) </div><div class="card-body">
-        <table class="table table-sm">
-          <tr><th>Algo Version</th><td>{{ data.market.version or '-' }}</td></tr>
-          <tr><th>Started</th><td>{{ data.market.algo_start_time or '-' }}</td></tr>
-          <tr><th>NIFTY ATM</th><td>{{ data.market.nifty_atm or '-' }}</td></tr>
-          <tr><th>SENSEX ATM</th><td>{{ data.market.sensex_atm or '-' }}</td></tr>
-          <tr><th>India VIX</th><td>{{ data.market.india_vix or '-' }}</td></tr>
-          <tr><th>NIFTY Gap Points</th><td>{{ data.market.nifty_open_change or '-' }}</td></tr>
-          <tr><th>Selected CE/PE</th><td>{{ data.market.selected_ce or '-' }}<br>{{ data.market.selected_pe or '-' }}</td></tr>
-        </table>
-      </div></div>
-    </div>
-  </div>
-
-  {% if data.alerts %}
-  <div class="alert alert-warning">
-    <strong>Alerts:</strong>
-    {% for alert in data.alerts %}<div>{{ alert }}</div>{% endfor %}
-  </div>
-  {% endif %}
-
-  <div class="card mb-3">
-    <div class="card-header fw-bold">Client Status</div>
-    <div class="card-body table-responsive">
-      <table class="table table-sm table-bordered align-middle">
-        <thead class="table-light"><tr><th>Client</th><th>Login</th><th>Trading</th><th>Auto Profit</th><th class="text-end">Latest MTM</th><th class="text-end">Realised</th><th class="text-center">Net Position</th><th>Orders</th><th>Errors</th><th>Last Seen</th></tr></thead>
-        <tbody>
-        {% for u in data.users %}
-          <tr class="table-{{ u.status }}">
-            <td><strong>{{ u.client }}</strong></td><td>{{ u.login }}</td>
-            <td>{{ u.trading }}</td><td>{{ u.auto_profit_booking }}</td>
-            <td class="text-end {% if u.latest_mtm < 0 %}text-danger{% elif u.latest_mtm > 0 %}text-success{% endif %}">₹{{ "{:,.0f}".format(u.latest_mtm) }}</td>
-            <td class="text-end {% if u.realised < 0 %}text-danger{% elif u.realised > 0 %}text-success{% endif %}">₹{{ "{:,.0f}".format(u.realised) }}</td>
-            <td class="text-center">{{ u.net_position }}</td>
-            <td>{{ u.order_attempts }}</td>
-            <td>{{ u.order_errors }}</td>
-            <td>{{ u.last_seen }}</td>
-          </tr>
-        {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
-
-  <div class="row g-3">
     <div class="col-md-6">
-      <div class="card"><div class="card-header fw-bold">Order Errors</div><div class="card-body table-responsive">
-        <table class="table table-sm table-bordered">
-          <thead class="table-light"><tr><th>Time</th><th>Client</th><th>Symbol</th><th>Qty</th><th>Price</th><th>Error</th></tr></thead>
-          <tbody>{% for e in data.order_errors %}<tr><td>{{ e.time }}</td><td>{{ e.client }}</td><td>{{ e.tradingsymbol }}</td><td>{{ e.qty }}</td><td>{{ e.limit_price }}</td><td>{{ e.error }}</td></tr>{% endfor %}</tbody>
-        </table>
-      </div></div>
+      <div class="card"><div class="card-header fw-bold bg-primary-subtle">Client MTM Trend</div><div class="card-body">
+      <canvas id="mtmChart" style="width:100%; display:block;"></canvas></div></div>
     </div>
+
     <div class="col-md-6">
-      <div class="card"><div class="card-header fw-bold">Profit Target Progress</div><div class="card-body table-responsive">
+      <div class="card" id="profitProgressCard"><div class="card-header fw-bold bg-primary-subtle">Profit Target Progress</div><div class="card-body table-responsive">
         <table class="table table-sm table-bordered">
           <thead class="table-light"><tr><th>Client</th><th>Symbol</th><th class="text-center">Qty</th><th class="text-end">LTP</th><th class="text-end">MTM</th><th class="text-end">Target</th><th class="text-end">Progress</th></tr></thead>
           <tbody>
@@ -657,6 +605,48 @@ TEMPLATE_DASHBOARD = """
       </div></div>
     </div>
   </div>
+
+  {% if data.alerts %}
+  <div class="alert alert-warning">
+    <strong>Alerts:</strong>
+    {% for alert in data.alerts %}<div>{{ alert }}</div>{% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="card mb-3">
+    <div class="card-header fw-bold bg-primary-subtle">Client Status</div>
+    <div class="card-body table-responsive">
+      <table class="table table-sm table-bordered align-middle">
+        <thead class="table-light"><tr><th>Client</th><th>Login</th><th>Trading</th><th>Auto Profit</th><th class="text-end">Latest MTM</th><th class="text-end">Realised</th><th class="text-center">Net Position</th><th>Orders</th><th>Errors</th><th>Last Seen</th></tr></thead>
+        <tbody>
+        {% for u in data.users %}
+          <tr class="table-{{ u.status }}">
+            <td><strong>{{ u.client }}</strong></td><td>{{ u.login }}</td>
+            <td>{{ u.trading }}</td><td>{{ u.auto_profit_booking }}</td>
+            <td class="text-end {% if u.latest_mtm < 0 %}text-danger{% elif u.latest_mtm > 0 %}text-success{% endif %}">₹{{ "{:,.0f}".format(u.latest_mtm) }}</td>
+            <td class="text-end {% if u.realised < 0 %}text-danger{% elif u.realised > 0 %}text-success{% endif %}">₹{{ "{:,.0f}".format(u.realised) }}</td>
+            <td class="text-center">{{ u.net_position }}</td>
+            <td>{{ u.order_attempts }}</td>
+            <td>{{ u.order_errors }}</td>
+            <td>{{ u.last_seen }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-md-6">
+      <div class="card"><div class="card-header fw-bold bg-primary-subtle">Order Errors</div><div class="card-body table-responsive">
+        <table class="table table-sm table-bordered">
+          <thead class="table-light"><tr><th>Time</th><th>Client</th><th>Symbol</th><th>Qty</th><th>Price</th><th>Error</th></tr></thead>
+          <tbody>{% for e in data.order_errors %}<tr><td>{{ e.time }}</td><td>{{ e.client }}</td><td>{{ e.tradingsymbol }}</td><td>{{ e.qty }}</td><td>{{ e.limit_price }}</td><td>{{ e.error }}</td></tr>{% endfor %}</tbody>
+        </table>
+      </div></div>
+    </div>
+    
+  </div>
 </div>
 <script>
 const mtmRows = {{ data.mtm_series|tojson }};
@@ -671,10 +661,42 @@ const datasets = clients.map(client => ({
   spanGaps: true,
   tension: 0.25
 }));
-new Chart(document.getElementById('mtmChart'), {
+
+// Adjust the MTM chart container height to match the Profit Target Progress card body
+const mtmChartElem = document.getElementById('mtmChart');
+const profitCard = document.getElementById('profitProgressCard');
+
+function setMtmChartHeight() {
+  if (profitCard && mtmChartElem) {
+    const profitBody = profitCard.querySelector('.card-body');
+    const mtmCard = mtmChartElem.closest('.card');
+    const mtmCardBody = mtmCard ? mtmCard.querySelector('.card-body') : null;
+
+    // Use the inner card-body height (excludes header) so we don't double-count headers
+    const calculatedHeight  = profitBody ? profitBody.clientHeight : (profitCard.clientHeight - (profitCard.querySelector('.card-header')?.clientHeight || 0));
+    const h = Math.max(calculatedHeight, 90); // minimum height 90px
+    
+    
+    if (mtmCardBody) {
+      mtmCardBody.style.height = h + 'px';
+      mtmCardBody.style.minHeight = '90px';
+    }
+    mtmChartElem.style.height = '100%';
+    mtmChartElem.style.width = '100%';
+  }
+}
+
+setMtmChartHeight();
+
+const mtmChart = new Chart(mtmChartElem, {
   type: 'line',
   data: { labels, datasets },
-  options: { responsive: true, plugins: { legend: { position: 'bottom' } }, scales: { y: { ticks: { callback: v => '₹' + v } } } }
+  options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } }, scales: { y: { ticks: { callback: v => '₹' + v } } } }
+});
+
+window.addEventListener('resize', () => {
+  setMtmChartHeight();
+  if (mtmChart) mtmChart.resize();
 });
 </script>
 </body>
