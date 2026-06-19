@@ -1,4 +1,4 @@
-version = "1.5.4.37w"
+version = "1.5.4.38w"
 # First time for each user you need to use the below url with apikey and authorize manually in the browser
 # https://kite.trade/connect/login?api_key=your_api_key
 
@@ -26,18 +26,13 @@ version = "1.5.4.37w"
 # 1.5.4.9w Added Bull Call Spread strategy to be triggered on Monday only
 # 1.5.4.27w Implemented premarket orders
 # 1.5.4.31w Autoupdate feature implemented in autoupdate.py script
+# 1.5.4.38w Profit and loss booking function changes
 
-#TODO book_profit_PERC to be revisited for Buy
 #TODO Bear Call Spread implementation 
-
-# Kite bypass api video (from TradeViaPython)
-# https://youtu.be/dLtWgpjsWdk?si=cPsQJpd0f1zkE4-N
-
-# TODO ----- GAMMA BLASTTTTTTTTTTTTTTTTT ----------------
+#TODO ----- GAMMA BLASTTTTTTTTTTTTTTTTT ----------------
 # The core logic behind the indicator involves identifying unusually large candles within this time frame. 
 # It compares the size of the current candle to the average size of the previous five candles. 
 # If the current candle is at least twice as large and shows clear direction (bullish or bearish), the script flags it as a potential gamma blast. 
-
 
 # Script to be scheduled at 9:07 AM IST
 #TODO Can run premarket advance and decline check to find the market sentiment
@@ -47,18 +42,7 @@ version = "1.5.4.37w"
 # < 0.5 = bearish breadth
 # Track breadth ratio every 3 mins and print  
 
-
-# pip install kiteconnect pyotp requests pandas
-
-# Logging format to be used:
-# DateTime|[UserID]|FunctionName(): Message
-# 2025-11-04 16:59:05.340509|[JA1940]| process_orders():
-
-
-
 import pyotp
-# from kiteext import KiteExt
-# from kiteext import *
 import time
 import datetime
 import os
@@ -66,27 +50,10 @@ import sys
 import configparser
 import pandas as pd
 import requests
-
-# from kiteconnect import KiteTicker    # Used for websocket only
-
 from kiteconnect import KiteConnect , KiteTicker
-
 import concurrent.futures
-
-
 from collections import deque
-tick_buffer = deque(maxlen=100000)
-import csv
 
-# For getting NSE website data
-HEADERS = {"User-Agent": "Mozilla/5.0"}
-NSE_URL = "https://www.nseindia.com/api/equity-stockIndices?index=NIFTY%2050"
-
-# Initialize a NSE session 
-session = requests.Session()
-session.headers.update(HEADERS)
-# Initial request to establish cookies
-session.get("https://www.nseindia.com")
 
 # ---- For API Based login -----------------
 LOGINURL = "https://kite.zerodha.com/api/login"
@@ -648,9 +615,8 @@ def place_NSE_option_orders_fixed(kiteuser):
 
     iLog(strMsgPrefix + f"Existing Call options count={call_options_count}, Put options count={put_options_count}, Long Calls count={long_calls_count}, Long Puts count={long_puts_count}")
 
-
+    # If Existing positions found, place orders for existing positions which are for the currently selected CE/PE only
     if call_options_count+put_options_count > 0:
-        # Existing positions found, place orders for existing positions which are for the currently selected CE/PE only
         df_pos = df_pos[df_pos.tradingsymbol.str.endswith(('CE','PE'), na=False) & (df_pos['quantity'].abs() > 0)]
 
         if dict_nifty_ce["tradingsymbol"] in df_pos.tradingsymbol.values:
@@ -736,7 +702,7 @@ def place_NSE_option_orders_fixed(kiteuser):
                     place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp4_lst[qty_idx]), float(nifty_ltp4_lst[price_idx]))   # 120
                     place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp5_lst[qty_idx]), float(nifty_ltp5_lst[price_idx]))   # 150
 
-
+    # If no existing positions found, place new orders for the currently selected CE/PE only
     else:    
         #CE/PE order 0
         if curr_expiry_date == datetime.date.today():
@@ -990,25 +956,20 @@ def place_order(kiteuser,tradingsymbol,qty,limit_price=0.0,transaction_type="SEL
         return False
 
 
-def process_orders(kiteuser,flg_place_orders=False):
+def book_profit_or_loss(kiteuser):
     '''
-    Check the status of orders/squareoff/add positions
+    Checks the existing positions and books profit or loss based on the user settings
     '''
+    # This is purely position management function to book profit or loss
     # For each users do the following:
-    # 1. Check existing positions if any
-    # 2. If no positions 
-    #       2.1 Get options and place orders (check if orders already exists) based on pivot points regular levels
-    # 3. If existing positions:
-    #       3.2 place orders for existing position if not already present based on pivot points higher leves (mean reversion)
-    #       
-    strMsgSuffix = f"[{kiteuser['userid_masked']}]| process_orders(): " 
-    iLog(strMsgSuffix)
+    # 1. Check and print\log existing positions if any
+    # 2. If no positions - This is taken care in the strategy functions for placing orders. 
+    # 3. If existing positions Check P&L and book profit or loss accordingly
 
+    strMsgSuffix = f"[{kiteuser['userid_masked']}]| book_profit_or_loss(): " 
     iLog(strMsgSuffix + f"auto_profit_booking={kiteuser['auto_profit_booking']}")
 
-
     mtm = 0
-    pos = 0
 
     # Check MTM price with the actual on portal
     df_pos = get_positions(kiteuser)
@@ -1017,14 +978,19 @@ def process_orders(kiteuser,flg_place_orders=False):
     # Print existing positions in log
     if not df_pos.empty:    
         for opt in df_pos.itertuples():
-            iLog(strMsgSuffix + f" Current Position : tradingsymbol={opt.tradingsymbol} opt.quantity={opt.quantity} opt.ltp={opt.ltp} opt.mtm={opt.mtm} opt.profit_target_amt={opt.profit_target_amt}")
+            iLog(strMsgSuffix + f" Current Position : tradingsymbol={opt.tradingsymbol} opt.quantity={opt.quantity} opt.ltp={opt.ltp} opt.mtm={opt.mtm} opt.profit_target_amt={opt.profit_target_amt} opt.loss_limit_amt={opt.loss_limit_amt} opt.realised={opt.realised}")
 
+    # if no positions exit funciton
     if df_pos.quantity.abs().max()<=1: return
-    # if abs(max(df_pos.quantity))<=1: return
 
 
     # Check if profit/loss target achieved
-    kite_margin = kiteuser["kite_object"].margins()["equity"]["utilised"]["debits"] # Check if open order margins are also included
+    try:
+        kite_margin = kiteuser["kite_object"].margins()["equity"]["utilised"]["debits"] # Check if open order margins are also included
+    except Exception as e:
+        iLog(strMsgSuffix + f"Error getting margin utilised from kite. {e}")
+        kite_margin = -1
+
     net_margin_utilised = sum(abs(df_pos.quantity/nifty_opt_per_lot_qty)*nifty_avg_margin_req_per_lot) 
     profit_target = round(net_margin_utilised * (kiteuser['profit_target_perc']/100))
     mtm = round(sum(df_pos.mtm),2)
@@ -1034,49 +1000,17 @@ def process_orders(kiteuser,flg_place_orders=False):
         strMsg = strMsgSuffix + f" Existing position available. Overall mtm={mtm} profit_target={profit_target} net_margin_utilised={net_margin_utilised} kite_margin={kite_margin}" 
         iLog(strMsg,True)
 
-    # May be revised based on the overall profit strategy
-    # Book profit if any of the position has achieved the profit target
-    if kiteuser['profit_booking_type']=="PIVOT":
-        pass
-    else:
-        if kiteuser['auto_profit_booking'] == 1 :
-            df_pos = df_pos[df_pos.quantity.abs()>0]  # Consider only open positions for profit booking 
-            book_profit_PERC(kiteuser,df_pos)
+    
+    # Book profit if auto_profit_booking is enabled and any of the position has achieved the profit target
+    if kiteuser['auto_profit_booking'] == 1 :
+        df_pos = df_pos[df_pos.quantity.abs()>0]  # Consider only open positions for profit booking
+        if kiteuser['profit_booking_type']=="PIVOT":
+            # book profit based on pivot points
+            pass
         else:
-            iLog(strMsgSuffix+" Auto Profit booking disabled !")
-    
-    loss_limit_perc = kiteuser['loss_limit_perc']
-    current_mtm_perc = round((mtm / net_margin_utilised)*100,1)
-    
-    # iLog(strMsgSuffix + f" MTM {mtm} less than target profit {profit_target}. current_mtm_perc={current_mtm_perc}, loss_limit_perc={loss_limit_perc}",True)
-
-
-    # In case of existing positions Check if loss needs to be booked
-    if current_mtm_perc < 0 and kiteuser['auto_profit_booking'] == 1:
-        
-        if abs(current_mtm_perc) > loss_limit_perc:
-            
-            iLog(strMsgSuffix + f" Booking Loss for option positions. MTM {mtm} current_mtm_perc={current_mtm_perc} loss_limit_perc={loss_limit_perc}")
-            for opt in df_pos.itertuples():
-                tradingsymbol = opt.tradingsymbol
-                if (tradingsymbol[-2:] in ('CE','PE')) and (abs(opt.quantity)>0) and (opt.expiry == datetime.date.today()):
-                    qty = int(opt.quantity)
-                    # nifty_avg_margin_req_per_lot to be replaced with nifty or sensex as applicable
-                    opt_loss_perc = round((opt.mtm / ((abs(opt.quantity)/opt.base_lot)*nifty_avg_margin_req_per_lot))*100,1)
-
-                    if abs(opt_loss_perc) > loss_limit_perc:
-                        iLog(strMsgSuffix + f" Squareoff Order to be placed for tradingsymbol={tradingsymbol} qty={qty} opt.ltp={opt.ltp} expiry={opt.expiry} carry_till_expiry_price={carry_till_expiry_price} opt.mtm={opt.mtm} opt.profit_target_amt={opt.profit_target_amt} opt_loss_perc={opt_loss_perc}")
-                        if qty > 0 :
-                            transaction_type = kite.TRANSACTION_TYPE_SELL
-                            # limit_price = round(opt.ltp - 5)
-                        else:
-                            transaction_type = kite.TRANSACTION_TYPE_BUY
-                            # limit_price = round(opt.ltp + 5)
-
-                        qty = abs(qty)
-                        
-                        #Place Market Order
-                        place_order(kiteuser, tradingsymbol=tradingsymbol, qty=qty, transaction_type=transaction_type, exchange=opt.exchange)
+            book_profit_PERC(kiteuser,df_pos)
+    else:
+        iLog(strMsgSuffix+" Auto Profit booking disabled !")
     
 
 def get_positions(kiteuser,exchange='BOTH'):
@@ -1112,8 +1046,9 @@ def get_positions(kiteuser,exchange='BOTH'):
                 df_pos["mtm"] = ( df_pos.sell_value - df_pos.buy_value ) + (df_pos.quantity * df_pos.ltp * df_pos.multiplier)
                 df_pos["base_lot"] = df_pos["exchange"].str.strip().map({"NFO": nifty_opt_per_lot_qty , "BFO": sensex_opt_per_lot_qty})
                 df_pos["profit_target_amt"] = ((abs(df_pos["sell_quantity"] / df_pos["base_lot"]) * nifty_avg_margin_req_per_lot) * (kiteuser["profit_target_perc"] / 100))
+                df_pos["loss_limit_amt"] = ((abs(df_pos["sell_quantity"] / df_pos["base_lot"]) * nifty_avg_margin_req_per_lot) * (kiteuser["loss_limit_perc"] / 100))
                 # df_pos["profit_target_amt"] = (abs(df_pos.sell_quantity/50)*nifty_avg_margin_req_per_lot) * (kiteuser["profit_target_perc"]/100)    # used sell_quantity insted of quantity to captue net profit target
-                return df_pos[['tradingsymbol','instrument_token','quantity','sell_quantity','mtm','profit_target_amt','ltp','expiry','exchange','average_price','base_lot','last_price','realised']]
+                return df_pos[['tradingsymbol','instrument_token','quantity','sell_quantity','mtm','profit_target_amt','loss_limit_amt','ltp','expiry','exchange','average_price','base_lot','last_price','realised']]
 
 
             # for pos in dict_positions:
@@ -1216,7 +1151,6 @@ def place_NSE_call_spread(kiteuser):
     place_order(kiteuser, df_nifty_opt_ce_short.iloc[0,3], qty , 30.0 )   # Sell Near Call
 
 
-
 def book_profit_PERC(kiteuser,df_pos):
     '''
     Books profit based on the profit booking percentage settings. Takes position dataframe as the mandatory parameter.
@@ -1241,22 +1175,36 @@ def book_profit_PERC(kiteuser,df_pos):
             continue
             
         # Get the partial profit booking quantity
-        qty = abs(opt.quantity) * (kiteuser["profit_booking_qty_perc"]/100)
+        partial_qty = abs(opt.quantity) * (kiteuser["profit_booking_qty_perc"]/100)
         
         if opt.exchange == 'BFO':
-            qty = qty - (qty % (-1* sensex_opt_per_lot_qty))
+            partial_qty = partial_qty - (partial_qty % (-1* sensex_opt_per_lot_qty))
         else:
-            qty = qty - (qty % (-1* nifty_opt_per_lot_qty))
+            partial_qty = partial_qty - (partial_qty % (-1* nifty_opt_per_lot_qty))
 
-        qty = int(qty * (-1 if opt.quantity>0 else 1))   # Get reverse sign to b
-        iLog(strMsgSuffix + f" exchange={opt.exchange} tradingsymbol={tradingsymbol} opt.quantity={opt.quantity} qty={qty} opt.ltp={opt.ltp} carry_till_expiry_price={carry_till_expiry_price} opt.mtm={opt.mtm} opt.profit_target_amt={opt.profit_target_amt}")
+        partial_qty = int(partial_qty * (-1 if opt.quantity>0 else 1))   # Get reverse sign to b
+
+        iLog(strMsgSuffix + f" exchange={opt.exchange} tradingsymbol={tradingsymbol} opt.quantity={opt.quantity} partial_qty={partial_qty} opt.ltp={opt.ltp} carry_till_expiry_price={carry_till_expiry_price} opt.mtm={opt.mtm} opt.profit_target_amt={opt.profit_target_amt} opt.loss_limit_amt={opt.loss_limit_amt}")
         
-        # Need to provision for partial profit booking
-        if (tradingsymbol[-2:] in ('CE','PE')) and (opt.quantity < 0) and (opt.mtm > opt.profit_target_amt) :
-            iLog(strMsgSuffix + f" Placing Profit Booking Squareoff order for tradingsymbol={tradingsymbol}, qty={qty}",True)
-            if place_order(kiteuser,tradingsymbol=tradingsymbol,qty=qty,limit_price=0.0,transaction_type=kite.TRANSACTION_TYPE_BUY,tag="PartialBooking",exchange=opt.exchange):
-                iLog(strMsgSuffix + f" Marked {tradingsymbol} as booked")
-                kiteuser["partial_profit_booked_symbols"][tradingsymbol] = 1
+        # Profit Booking - partial profit booking
+        if (tradingsymbol[-2:] in ('CE','PE')) and (opt.quantity < 0):
+            if opt.mtm > opt.profit_target_amt:
+                iLog(strMsgSuffix + f" Placing Profit Booking Squareoff order for tradingsymbol={tradingsymbol}, partial_qty={partial_qty}",True)
+                if place_order(kiteuser,tradingsymbol=tradingsymbol,qty=partial_qty,limit_price=0.0,transaction_type=kite.TRANSACTION_TYPE_BUY,tag="PartialBooking",exchange=opt.exchange):
+                    iLog(strMsgSuffix + f" Marked {tradingsymbol} as booked")
+                    kiteuser["partial_profit_booked_symbols"][tradingsymbol] = 1
+            
+            # Loss Booking
+            elif abs(opt.mtm) > opt.loss_limit_amt:
+                if opt.quantity > 0 :
+                    transaction_type = kite.TRANSACTION_TYPE_SELL
+                else:
+                    transaction_type = kite.TRANSACTION_TYPE_BUY
+
+                qty = opt.quantity*-1
+
+                iLog(strMsgSuffix + f" Placing Loss Booking Squareoff order for tradingsymbol={tradingsymbol}, qty={qty}",True)
+                place_order(kiteuser, tradingsymbol=tradingsymbol, qty=qty, limit_price=0.0, transaction_type=transaction_type, tag="LossBooking", exchange=opt.exchange)
 
 
 def book_profit_eod(kiteuser):
@@ -1808,32 +1756,6 @@ def on_ticks(ws, ticks):
         elif t["instrument_token"] == gamma_atm_put_token:
             latest_ticks["put"] = t
     
-    
-    # for tick in ticks:
-    #     # Process each tick
-    #     instrument_token = tick['instrument_token']
-    #     last_price = tick['last_price']
-    #     iLog(strMsgSuffix + f" Token: {instrument_token}, Last Price: {last_price}")
-
-    # with lock:
-    #     for t in ticks:
-    #         now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f")
-    #         for t in ticks:
-    #             tick_buffer.append({
-    #                 "timestamp": now,
-    #                 "token": t["instrument_token"],
-    #                 "ltp": t.get("last_price"),
-    #                 "volume": t.get("volume_traded"),
-    #                 "oi": t.get("oi")
-    #             })
-            # iLog(t)
-            # if t["instrument_token"] == SPOT_TOKEN:
-            #     latest_spot = t
-            # elif t["instrument_token"] == gamma_atm_call_token:
-            #     latest_call = t
-            # elif t["instrument_token"] == gamma_atm_put_token:
-            #     latest_put = t
-
 
 def start_websocket():
     global kws
@@ -2328,33 +2250,8 @@ call_samples = deque(maxlen=5)
 put_samples  = deque(maxlen=5)
 latest_ticks = {"spot": None,"call": None,"put": None}
 
-
 # Advances, declines and breadth ratio
 breadth_ratio = 0.0
-
-# Ravigupta code
-# import requests, json, pyotp
-# from kiteconnect import KiteConnect
-# from urllib.parse import urlparse
-# from urllib.parse import parse_qs
-# def login(api_key, api_secret, user_id, user_password, totp_key):
-#     http_session = requests.Session()
-#     url = http_session.get(url='https://kite.trade/connect/login?v=3&api_key='+api_key).url
-#     response = http_session.post(url='https://kite.zerodha.com/api/login', data={'user_id':user_id, 'password':user_password})
-#     resp_dict = json.loads(response.content)
-#     http_session.post(url='https://kite.zerodha.com/api/twofa', data={'user_id':user_id, 'request_id':resp_dict["data"]["request_id"], 'twofa_value':pyotp.TOTP(totp_key).now()})
-#     url = url + "&skip_session=true"
-#     response = http_session.get(url=url, allow_redirects=True).url
-#     request_token = parse_qs(urlparse(response).query)['request_token'][0]
-
-#     kite = KiteConnect(api_key=api_key)
-#     data = kite.generate_session(request_token, api_secret=api_secret)
-#     kite.set_access_token(data["access_token"])
-
-#     return kite
-
-
-
 
 
 # Login and get kite objects for multiple users 
@@ -2410,7 +2307,7 @@ for section in cfg.sections():
                 if not kite:
                     raise Exception("Login failed, kite object not created.")
                 else:
-                    iLog(strmsgSuffix + f"Root User {user['userid_masked']} Logged in successfuly.",True)
+                    iLog(strmsgSuffix + f"Root {user['userid_masked']} User Logged in successfully.",True)
 
                 if cfg.get(section, "active")=='Y': #Root user may not be active in trading
                     user["kite_object"] = kite
@@ -2429,7 +2326,7 @@ for section in cfg.sections():
             try:
                 user["kite_object"] = login_zerodha(user['userid'] , user['password'], user['totp_key'], user['api_key'], user['api_secret'], "tokpath.txt")
 
-                iLog(strmsgSuffix + f"[{user['userid_masked'] }] User Logged in successfuly.",True)
+                iLog(strmsgSuffix + f"[{user['userid_masked'] }] User Logged in successfully.",True)
 
                 kite_users_all.append(user)
 
@@ -2605,12 +2502,9 @@ for name, value in list(global_vars.items()):
 
 ################# Test Area Start #########################
 # strategy1()
-# for kiteuser in kite_users:
-#     # place_BSE_option_orders_fixed(kiteuser)
-#     # process_orders(kiteuser)
+for kiteuser in kite_users:
+    book_profit_or_loss(kiteuser)
 #     # place_NSE_option_orders_fixed(kiteuser)
-#     # book_profit_eod(kiteuser) 
-
 #     risk_profile = kiteuser['risk_profile']
 #     dict_nifty_ce, dict_nifty_pe = get_options_NSE(risk_profile) 
 #     instrument_token = dict_nifty_ce['instrument_token'] 
@@ -2666,7 +2560,7 @@ if mkt_opn_orders_enabled_global==1 and int(datetime.datetime.now().strftime("%H
 
     # ltp_data = kite.ltp(["NFO:"+ts_ce, "NFO:"+ts_pe])
     ltp_data = kite.quote(["NFO:"+ts_ce, "NFO:"+ts_pe])
-    ltp_data = ltp_ce, ltp_pe = ltp_data["NFO:"+ts_ce]['last_price'], ltp_data["NFO:"+ts_pe]['last_price']
+    ltp_ce, ltp_pe = ltp_data["NFO:"+ts_ce]['last_price'], ltp_data["NFO:"+ts_pe]['last_price']
 
     # Get circuit limits for the strikes to be traded and accordingly place orders within the limits 
     lower_circuit_limit_ce, upper_circuit_limit_ce = ltp_data["NFO:"+ts_ce]['lower_circuit_limit'], ltp_data["NFO:"+ts_ce]['upper_circuit_limit']
@@ -2788,17 +2682,17 @@ while cur_HHMM >= 915 and cur_HHMM < 1531:
             book_profit_eod_processed = 1
         eod_process_time = 0
 
-    # Run process_orders
+    # Run book_profit_or_loss
     if cur_HHMM > 916:
-        # Run process_orders in parallel for all kiteusers
+        # Run book_profit_or_loss in parallel for all kiteusers
         with concurrent.futures.ThreadPoolExecutor(max_workers=len(kite_users)) as executor:
-            futures = {executor.submit(process_orders, kiteuser): kiteuser for kiteuser in kite_users}
+            futures = {executor.submit(book_profit_or_loss, kiteuser): kiteuser for kiteuser in kite_users}
             for future in concurrent.futures.as_completed(futures):
                 kiteuser = futures[future]
                 try:
                     future.result()
                 except Exception as e:
-                    iLog(f"[{kiteuser['userid_masked']}]| Exception '{e}' occured while processing process_orders(kiteuser) in parallel.", True)
+                    iLog(f"[{kiteuser['userid_masked']}]| Exception '{e}' occured while processing book_profit_or_loss(kiteuser) in parallel.", True)
 
 
 
