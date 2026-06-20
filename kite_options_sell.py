@@ -712,7 +712,6 @@ def place_NSE_option_orders_fixed(kiteuser):
         else:
             place_order(kiteuser, dict_nifty_ce["tradingsymbol"], ce_cap_qty, 0.0) # CE Market Order
             place_order(kiteuser, dict_nifty_pe["tradingsymbol"], pe_cap_qty, 0.0)  # PE Market Order
-
        
 
         # CE Order 1,2,3
@@ -956,7 +955,7 @@ def place_order(kiteuser,tradingsymbol,qty,limit_price=0.0,transaction_type="SEL
         return False
 
 
-def book_profit_or_loss(kiteuser):
+def book_profit(kiteuser):
     '''
     Checks the existing positions and books profit or loss based on the user settings
     '''
@@ -966,7 +965,7 @@ def book_profit_or_loss(kiteuser):
     # 2. If no positions - This is taken care in the strategy functions for placing orders. 
     # 3. If existing positions Check P&L and book profit or loss accordingly
 
-    strMsgSuffix = f"[{kiteuser['userid_masked']}]| book_profit_or_loss(): " 
+    strMsgSuffix = f"[{kiteuser['userid_masked']}]| book_profit(): " 
     iLog(strMsgSuffix + f"auto_profit_booking={kiteuser['auto_profit_booking']}")
 
     mtm = 0
@@ -984,20 +983,20 @@ def book_profit_or_loss(kiteuser):
     if df_pos.quantity.abs().max()<=1: return
 
 
-    # Check if profit/loss target achieved
-    try:
-        kite_margin = kiteuser["kite_object"].margins()["equity"]["utilised"]["debits"] # Check if open order margins are also included
-    except Exception as e:
-        iLog(strMsgSuffix + f"Error getting margin utilised from kite. {e}")
-        kite_margin = -1
-
-    net_margin_utilised = sum(abs(df_pos.quantity/nifty_opt_per_lot_qty)*nifty_avg_margin_req_per_lot) 
-    profit_target = round(net_margin_utilised * (kiteuser['profit_target_perc']/100))
-    mtm = round(sum(df_pos.mtm),2)
-
     # position/quantity will be applicable for each symbol
     if int(time.time())%180 == 0 :  # Wait for 3 mins to print into log
-        strMsg = strMsgSuffix + f" Existing position available. Overall mtm={mtm} profit_target={profit_target} net_margin_utilised={net_margin_utilised} kite_margin={kite_margin}" 
+        # Check if profit/loss target achieved
+        try:
+            kite_margin = kiteuser["kite_object"].margins()["equity"]["utilised"]["debits"] # Check if open order margins are also included
+        except Exception as e:
+            iLog(strMsgSuffix + f"Error getting margin utilised from kite. {e}")
+            kite_margin = -1
+
+        net_margin_utilised = sum(abs(df_pos.quantity/nifty_opt_per_lot_qty)*nifty_avg_margin_req_per_lot) 
+        profit_target = round(net_margin_utilised * (kiteuser['profit_target_perc']/100))
+        mtm = round(sum(df_pos.mtm),2)
+
+        strMsg = strMsgSuffix + f" Overall mtm={mtm} profit_target={profit_target} net_margin_utilised={net_margin_utilised} kite_margin={kite_margin}" 
         iLog(strMsg,True)
 
     
@@ -1008,7 +1007,7 @@ def book_profit_or_loss(kiteuser):
             # book profit based on pivot points
             pass
         else:
-            book_profit_PERC(kiteuser,df_pos)
+            book_profit_perc(kiteuser,df_pos)
     else:
         iLog(strMsgSuffix+" Auto Profit booking disabled !")
     
@@ -1151,14 +1150,14 @@ def place_NSE_call_spread(kiteuser):
     place_order(kiteuser, df_nifty_opt_ce_short.iloc[0,3], qty , 30.0 )   # Sell Near Call
 
 
-def book_profit_PERC(kiteuser,df_pos):
+def book_profit_perc(kiteuser,df_pos):
     '''
     Books profit based on the profit booking percentage settings. Takes position dataframe as the mandatory parameter.
     Called only when auto_profit_booking is enabled and profit_booking_type is not PIVOT
     Assumes that df_pos is filtered for only open positions 
     '''
 
-    strMsgSuffix = f"[{kiteuser['userid_masked']}]| book_profit_PERC():"
+    strMsgSuffix = f"[{kiteuser['userid_masked']}]| book_profit_perc():"
     
     # # Initialize dict if not present
     # if "partial_profit_booked_symbols" not in kiteuser:
@@ -1184,7 +1183,7 @@ def book_profit_PERC(kiteuser,df_pos):
 
         partial_qty = int(partial_qty * (-1 if opt.quantity>0 else 1))   # Get reverse sign to b
 
-        iLog(strMsgSuffix + f" exchange={opt.exchange} tradingsymbol={tradingsymbol} opt.quantity={opt.quantity} partial_qty={partial_qty} opt.ltp={opt.ltp} carry_till_expiry_price={carry_till_expiry_price} opt.mtm={opt.mtm} opt.profit_target_amt={opt.profit_target_amt} opt.loss_limit_amt={opt.loss_limit_amt}")
+        # iLog(strMsgSuffix + f" exchange={opt.exchange} tradingsymbol={tradingsymbol} opt.quantity={opt.quantity} partial_qty={partial_qty} opt.ltp={opt.ltp} carry_till_expiry_price={carry_till_expiry_price} opt.mtm={opt.mtm} opt.profit_target_amt={opt.profit_target_amt} opt.loss_limit_amt={opt.loss_limit_amt}")
         
         # Profit Booking - partial profit booking
         if (tradingsymbol[-2:] in ('CE','PE')) and (opt.quantity < 0):
@@ -2502,8 +2501,8 @@ for name, value in list(global_vars.items()):
 
 ################# Test Area Start #########################
 # strategy1()
-for kiteuser in kite_users:
-    book_profit_or_loss(kiteuser)
+# for kiteuser in kite_users:
+#     book_profit(kiteuser)
 #     # place_NSE_option_orders_fixed(kiteuser)
 #     risk_profile = kiteuser['risk_profile']
 #     dict_nifty_ce, dict_nifty_pe = get_options_NSE(risk_profile) 
@@ -2620,7 +2619,7 @@ if mkt_opn_orders_enabled_global==1 and int(datetime.datetime.now().strftime("%H
                 except Exception as e:
                     iLog(f"[{kiteuser['userid_masked']}]| Exception '{e}' occured while processing market_open_orders() in parallel.", True)
 else:
-    iLog(strmsgSuffix + f"Market Open Orders are disabled as per settings.",True)
+    iLog(strmsgSuffix + f"Market-Open Orders are disabled as per settings or premarket window has passed.",True)
 
 
 # Wait till market opens
@@ -2682,11 +2681,11 @@ while cur_HHMM >= 915 and cur_HHMM < 1531:
             book_profit_eod_processed = 1
         eod_process_time = 0
 
-    # Run book_profit_or_loss
+    # Run book_profit
     if cur_HHMM > 916:
-        # Run book_profit_or_loss in parallel for all kiteusers
+        # Run book_profit in parallel for all kiteusers
         with concurrent.futures.ThreadPoolExecutor(max_workers=len(kite_users)) as executor:
-            futures = {executor.submit(book_profit_or_loss, kiteuser): kiteuser for kiteuser in kite_users}
+            futures = {executor.submit(book_profit, kiteuser): kiteuser for kiteuser in kite_users}
             for future in concurrent.futures.as_completed(futures):
                 kiteuser = futures[future]
                 try:
@@ -2699,30 +2698,27 @@ while cur_HHMM >= 915 and cur_HHMM < 1531:
 
     # Find processing time and Log only if processing takes more than 2 seconds
     t2 = time.time() - t1
-    # iLog(f"Processing Time(secs) = {t2:.2f}",True)
-    # iLog(f"cur_min={cur_min} cur_HHMM={cur_HHMM} : Processing Time={t2:.2f}")
     if t2 > 2.0: 
         iLog(strmsgSuffix + f"Alert! Increased Processing time(secs) = {t2:.2f}",True)
 
-    
 
     # Get the realtime config information every min
     if time.time()>nxt_1min: 
         nxt_1min = time.time() + 60
-        iLog(strmsgSuffix + "In 1 mins block")
+        # iLog(strmsgSuffix + "In 1 mins block")
         get_realtime_config()
     
 
     # Fetch Nifty advance and decline data every 2 mins which will be used for the decision making in the strategies
     if time.time()>nxt_2min: 
         nxt_2min = time.time() + (2 * 60)
-        iLog(strmsgSuffix + "In 2 mins block")
+        # iLog(strmsgSuffix + "In 2 mins block")
 
 
     # Print MTM for each user every 5 mins
     if time.time()>nxt_5min:
         nxt_5min = time.time() + (5 * 60)
-        iLog(strmsgSuffix + "In 5 mins block")
+        # iLog(strmsgSuffix + "In 5 mins block")
         
         for kiteuser in kite_users_all:
             df_pos = get_positions(kiteuser)
@@ -2731,7 +2727,7 @@ while cur_HHMM >= 915 and cur_HHMM < 1531:
     # Adjust options orders on expiry of nifty and sensex uptill 1:30 PM
     if time.time()>nxt_1hr:
         nxt_1hr = time.time() + (60 * 60)
-        iLog(strmsgSuffix + "In 1 hr block")
+        # iLog(strmsgSuffix + "In 1 hr block")
 
         if (curr_expiry_date == datetime.date.today() or curr_expiry_date_BFO == datetime.date.today()) and (cur_HHMM > stratgy1_entry_time and  cur_HHMM < 1330):  # Do not adjust orders after 1:30 PM
             adjust_orders()
