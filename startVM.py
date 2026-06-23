@@ -6,7 +6,9 @@ from fastapi.responses import HTMLResponse, JSONResponse
 
 app = FastAPI()
 
-INSTANCE_ID = "ocid1.instance.oc1.ap-mumbai-1.anrg6ljrm7hai7ac6fqoxa3eeghdw3dskz6hshfreulm6wmcll3mspws2ygq"
+# INSTANCE_ID = "ocid1.instance.oc1.ap-mumbai-1.anrg6ljrm7hai7ac6fqoxa3eeghdw3dskz6hshfreulm6wmcll3mspws2ygq"
+
+INSTANCE_ID = None  # Will be set dynamically from OCI config file
 
 # Change this if your algo dashboard runs on a different port
 DASHBOARD_PORT = 5000
@@ -16,14 +18,16 @@ DASHBOARD_PATH = "/login"
 
 
 def get_clients():
+    global INSTANCE_ID
     config = oci.config.from_file()
     compute_client = oci.core.ComputeClient(config)
     network_client = oci.core.VirtualNetworkClient(config)
-    return compute_client, network_client
+    INSTANCE_ID = config['instance_id']
+    return compute_client, network_client, INSTANCE_ID
 
 
 def get_instance_details():
-    compute_client, network_client = get_clients()
+    compute_client, network_client, INSTANCE_ID = get_clients()
 
     instance = compute_client.get_instance(INSTANCE_ID).data
 
@@ -569,3 +573,10 @@ def api_shutdown():
             "status": "error",
             "message": str(e)
         })
+    
+
+# Run with:
+#   uvicorn startVM:app --host 0.0.0.0 --port 5000
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("startVM:app", host="localhost", port=9000, reload=True)
