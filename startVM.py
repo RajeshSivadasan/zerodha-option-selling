@@ -531,7 +531,7 @@ def api_start():
 @app.post("/api/shutdown")
 def api_shutdown():
     try:
-        compute_client, network_client = get_clients()
+        compute_client, network_client, INSTANCE_ID = get_clients()
         instance = compute_client.get_instance(INSTANCE_ID).data
 
         current_state = instance.lifecycle_state
