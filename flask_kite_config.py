@@ -359,7 +359,7 @@ def parse_dashboard_data():
           if m:
               users[m.group(1)]["trading"] = "ENABLED"
 
-      m = re.search(r"\[(.*?)\].*process_orders\(\): auto_profit_booking=(\d+)", line)
+      m = re.search(r"\[(.*?)\].*book_profit\(\): auto_profit_booking=(\d+)", line)
       if m:
           users[m.group(1)]["auto_profit_booking"] = "ON" if m.group(2) == "1" else "OFF"
 
@@ -431,7 +431,7 @@ def parse_dashboard_data():
       #     })
       # else:
       # Fallback: parse "Current Position :" lines emitted by process_orders()
-      m2 = re.search(r"\[(.*?)\].*process_orders\(\):\s*Current Position\s*:\s*tradingsymbol=(\S+)\s+opt.quantity=([\-\d.]+)\s+opt.ltp=([\-\d.]+).*?opt.mtm=([\-\d.]+).*?opt.profit_target_amt=([\-\d.]+)", line)
+      m2 = re.search(r"\[(.*?)\].*book_profit\(\):\s*Current Position\s*:\s*tradingsymbol=(\S+)\s+opt.quantity=([\-\d.]+)\s+opt.ltp=([\-\d.]+).*?opt.mtm=([\-\d.]+).*?opt.profit_target_amt=([\-\d.]+).*?opt.loss_limit_amt=([\-\d.]+)", line)
       if m2:
           client = m2.group(1)
           trad = m2.group(2)
@@ -439,6 +439,7 @@ def parse_dashboard_data():
           ltp = safe_float(m2.group(4))
           mtm_val = safe_float(m2.group(5))
           target = safe_float(m2.group(6))
+          loss_limit = safe_float(m2.group(7))
           progress = round((mtm_val / target) * 100, 2) if target else 0
           profit_checks.append({
               "time": ts_text,
@@ -450,6 +451,7 @@ def parse_dashboard_data():
               "ltp": ltp,
               "mtm": mtm_val,
               "target": target,
+              "loss_limit": -loss_limit,
               "progress": progress,
           })
 
@@ -477,6 +479,7 @@ def parse_dashboard_data():
       "ltp": "",
       "mtm": totals_by_client.get(client, 0),
       "target": "",
+      "loss_limit": "",
       "progress": "",
       "is_subtotal": True,
     })
@@ -575,7 +578,13 @@ TEMPLATE_DASHBOARD = """
     <div class="col-md-6">
       <div class="card" id="profitProgressCard"><div class="card-header fw-bold bg-primary-subtle">Current Positions</div><div class="card-body table-responsive">
         <table class="table table-sm table-bordered">
-          <thead class="table-light"><tr><th>Client</th><th>Symbol</th><th class="text-center">Qty</th><th class="text-end">LTP</th><th class="text-end">MTM</th><th class="text-end">Target</th><th class="text-end">Progress</th></tr></thead>
+          <thead class="table-light"><tr><th>Client</th><th>Symbol</th>
+          <th class="text-center">Qty</th>
+          <th class="text-end">LTP</th>
+          <th class="text-end">MTM</th>
+          <th class="text-end">Profit Target</th>
+          <th class="text-end">Loss Limit</th>
+          <th class="text-end">Progress</th></tr></thead>
           <tbody>
           {% for p in data.profit_checks %}
             {% if p.is_subtotal %}
@@ -587,6 +596,7 @@ TEMPLATE_DASHBOARD = """
                 <td class="text-end {% if p.mtm < 0 %}text-danger{% elif p.mtm > 0 %}text-success{% endif %}"><strong>₹{{ "{:,.0f}".format(p.mtm) }}</strong></td>
                 <td></td>
                 <td></td>
+                <td></td>
               </tr>
             {% else %}
               <tr>
@@ -596,6 +606,7 @@ TEMPLATE_DASHBOARD = """
               <td class="text-end">{{ p.ltp }}</td>
               <td class="text-end {% if p.mtm < 0 %}text-danger{% elif p.mtm > 0 %}text-success{% endif %}">₹{{ "{:,.0f}".format(p.mtm) }}</td>
               <td class="text-end">₹{{ "{:,.0f}".format(p.target) }}</td>
+              <td class="text-end">₹{{ "{:,.0f}".format(p.loss_limit) }}</td>
               <td class="text-end {% if p.mtm < 0 %}text-danger{% elif p.mtm > 0 %}text-success{% endif %}">{{ p.progress }}%</td>
               </tr>
             {% endif %}
