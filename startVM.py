@@ -12,7 +12,7 @@ INSTANCE_ID = "ocid1.instance.oc1.ap-mumbai-1.anrg6ljrm7hai7ac6fqoxa3eeghdw3dskz
 DASHBOARD_PORT = 5000
 
 # Change this if your dashboard has a specific route/path
-DASHBOARD_PATH = "/"
+DASHBOARD_PATH = "/login"
 
 
 def get_clients():
