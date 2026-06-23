@@ -3,8 +3,10 @@ title OCI VM Local Dashboard
 
 cd /d C:\Zerodha
 
-start http://127.0.0.1:9000
+start "OCI VM Controller" cmd /k py startVM.py
 
-py -m uvicorn startVM:app --host 127.0.0.1 --port 9000
+timeout /t 3 /nobreak >nul
 
-pause
+start "" http://localhost:9000
+
+exit
