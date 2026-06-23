@@ -6,8 +6,6 @@ from fastapi.responses import HTMLResponse, JSONResponse
 
 app = FastAPI()
 
-# INSTANCE_ID = "ocid1.instance.oc1.ap-mumbai-1.anrg6ljrm7hai7ac6fqoxa3eeghdw3dskz6hshfreulm6wmcll3mspws2ygq"
-
 INSTANCE_ID = None  # Will be set dynamically from OCI config file
 
 # Change this if your algo dashboard runs on a different port
