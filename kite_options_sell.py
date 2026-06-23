@@ -1,4 +1,4 @@
-version = "1.5.4.38w"
+version = "1.5.4.39w"
 # First time for each user you need to use the below url with apikey and authorize manually in the browser
 # https://kite.trade/connect/login?api_key=your_api_key
 
@@ -977,7 +977,7 @@ def book_profit(kiteuser):
     # Print existing positions in log
     if not df_pos.empty:    
         for opt in df_pos.itertuples():
-            iLog(strMsgSuffix + f" Current Position : tradingsymbol={opt.tradingsymbol} opt.quantity={opt.quantity} opt.ltp={opt.ltp} opt.mtm={opt.mtm} opt.profit_target_amt={opt.profit_target_amt} opt.loss_limit_amt={opt.loss_limit_amt} opt.realised={opt.realised}")
+            iLog(strMsgSuffix + f"Current Position : tradingsymbol={opt.tradingsymbol} opt.quantity={opt.quantity} opt.ltp={opt.ltp} opt.mtm={opt.mtm} opt.profit_target_amt={opt.profit_target_amt} opt.loss_limit_amt={opt.loss_limit_amt} opt.realised={opt.realised}")
 
     # if no positions exit funciton
     if df_pos.quantity.abs().max()<=1: return
@@ -1174,14 +1174,16 @@ def book_profit_perc(kiteuser,df_pos):
             continue
             
         # Get the partial profit booking quantity
-        partial_qty = abs(opt.quantity) * (kiteuser["profit_booking_qty_perc"]/100)
-        
-        if opt.exchange == 'BFO':
-            partial_qty = partial_qty - (partial_qty % (-1* sensex_opt_per_lot_qty))
-        else:
-            partial_qty = partial_qty - (partial_qty % (-1* nifty_opt_per_lot_qty))
+        raw_qty = abs(opt.quantity) * (kiteuser["profit_booking_qty_perc"]/100)
+        raw_qty_50percent = abs(opt.quantity) * 0.5
 
-        partial_qty = int(partial_qty * (-1 if opt.quantity>0 else 1))   # Get reverse sign to b
+        if opt.exchange == 'BFO':
+            per_lot_qty = sensex_opt_per_lot_qty
+        else:
+            per_lot_qty = nifty_opt_per_lot_qty
+        
+        partial_qty = int(raw_qty // per_lot_qty) * per_lot_qty
+        raw_qty_50percent = int(raw_qty_50percent // per_lot_qty) * per_lot_qty
 
         # iLog(strMsgSuffix + f" exchange={opt.exchange} tradingsymbol={tradingsymbol} opt.quantity={opt.quantity} partial_qty={partial_qty} opt.ltp={opt.ltp} carry_till_expiry_price={carry_till_expiry_price} opt.mtm={opt.mtm} opt.profit_target_amt={opt.profit_target_amt} opt.loss_limit_amt={opt.loss_limit_amt}")
         
@@ -1190,20 +1192,27 @@ def book_profit_perc(kiteuser,df_pos):
             if opt.mtm > opt.profit_target_amt:
                 iLog(strMsgSuffix + f" Placing Profit Booking Squareoff order for tradingsymbol={tradingsymbol}, partial_qty={partial_qty}",True)
                 if place_order(kiteuser,tradingsymbol=tradingsymbol,qty=partial_qty,limit_price=0.0,transaction_type=kite.TRANSACTION_TYPE_BUY,tag="PartialBooking",exchange=opt.exchange):
-                    iLog(strMsgSuffix + f" Marked {tradingsymbol} as booked")
+                    iLog(strMsgSuffix + f" Marked {tradingsymbol} as partial profit booked")
                     kiteuser["partial_profit_booked_symbols"][tradingsymbol] = 1
             
             # Loss Booking
             elif abs(opt.mtm) > opt.loss_limit_amt:
+                
+                # For current expiry book full loss, for other expiry book 50% loss
+                if opt.expiry == datetime.date.today():
+                     qty = raw_qty
+                else:
+                    qty = raw_qty_50percent
+
                 if opt.quantity > 0 :
                     transaction_type = kite.TRANSACTION_TYPE_SELL
                 else:
                     transaction_type = kite.TRANSACTION_TYPE_BUY
 
-                qty = opt.quantity*-1
-
                 iLog(strMsgSuffix + f" Placing Loss Booking Squareoff order for tradingsymbol={tradingsymbol}, qty={qty}",True)
-                place_order(kiteuser, tradingsymbol=tradingsymbol, qty=qty, limit_price=0.0, transaction_type=transaction_type, tag="LossBooking", exchange=opt.exchange)
+                if place_order(kiteuser, tradingsymbol=tradingsymbol, qty=qty, limit_price=0.0, transaction_type=transaction_type, tag="LossBooking", exchange=opt.exchange):
+                    iLog(strMsgSuffix + f" Marked {tradingsymbol} as partial loss booked")
+                    kiteuser["partial_profit_booked_symbols"][tradingsymbol] = 1
 
 
 def book_profit_eod(kiteuser):
