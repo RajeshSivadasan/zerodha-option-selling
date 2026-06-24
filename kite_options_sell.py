@@ -1,4 +1,4 @@
-version = "1.5.4.39w"
+version = "1.5.4.40w"
 # First time for each user you need to use the below url with apikey and authorize manually in the browser
 # https://kite.trade/connect/login?api_key=your_api_key
 
@@ -7,7 +7,7 @@ version = "1.5.4.39w"
 #TODO Reentry\restructure  orders after squareoff or when premium goes down
 # Need to check and update or cancel existing order before placing squareoff order
 
-#TODO Non-Expiry option selling strategy
+#TODO 1800 qty limit for orders to be checked before placing orders. If qty>1800 then place multiple orders of 1800 qty each.
 # steep decay zone (last 30 days)
 # 
 # If dow (day of week) is 5,1,2 and MTM is below -1% then no order to be placed that day and wait for next day
@@ -1185,6 +1185,14 @@ def book_profit_perc(kiteuser,df_pos):
         partial_qty = int(raw_qty // per_lot_qty) * per_lot_qty
         raw_qty_50percent = int(raw_qty_50percent // per_lot_qty) * per_lot_qty
 
+        # Ensure minimum 1 lot if position exists
+        if partial_qty == 0 and abs(opt.quantity) >= per_lot_qty:
+            partial_qty = per_lot_qty
+
+        if raw_qty_50percent == 0 and abs(opt.quantity) >= per_lot_qty:
+            raw_qty_50percent = per_lot_qty
+
+
         # iLog(strMsgSuffix + f" exchange={opt.exchange} tradingsymbol={tradingsymbol} opt.quantity={opt.quantity} partial_qty={partial_qty} opt.ltp={opt.ltp} carry_till_expiry_price={carry_till_expiry_price} opt.mtm={opt.mtm} opt.profit_target_amt={opt.profit_target_amt} opt.loss_limit_amt={opt.loss_limit_amt}")
         
         # Profit Booking - partial profit booking
@@ -1200,7 +1208,7 @@ def book_profit_perc(kiteuser,df_pos):
                 
                 # For current expiry book full loss, for other expiry book 50% loss
                 if opt.expiry == datetime.date.today():
-                     qty = raw_qty
+                    qty = raw_qty
                 else:
                     qty = raw_qty_50percent
 
