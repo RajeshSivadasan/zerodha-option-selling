@@ -50,7 +50,12 @@ TEMPLATE_INDEX = """
 </head>
 <body class="bg-light">
 <div class="container mt-4">
-  <h2 class="mb-4">Kite Config Editor</h2>
+
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <h2 class="mb-0">Kite Config Editor</h2>
+    <a href="{{ url_for('logout') }}" class="btn btn-secondary btn-sm">Logout</a>
+  </div>
+
   {% with messages = get_flashed_messages() %}
     {% if messages %}
       <div class="alert alert-warning">
@@ -58,24 +63,28 @@ TEMPLATE_INDEX = """
       </div>
     {% endif %}
   {% endwith %}
-  <p><a href="{{ url_for('logout') }}" class="btn btn-secondary btn-sm">Logout</a></p>
+
   <ul class="list-group">
-    <li class="list-group-item"><a href="{{ url_for('show_info') }}">Edit [info] (Global Settings)</a></li>
+    <li class="list-group-item"><a href="{{ url_for('show_info') }}">Edit [info]</a></li>
     <li class="list-group-item"><a href="{{ url_for('show_realtime') }}">Edit [realtime]</a></li>
     <li class="list-group-item"><a href="{{ url_for('list_users_html') }}">Edit Users</a></li>
     <li class="list-group-item"><a href="{{ url_for('dashboard') }}">Algo Dashboard</a></li>
   </ul>
+
   <div class="mt-3 d-flex gap-2 flex-wrap">
     <form action="{{ url_for('show_log') }}" method="get">
       <button type="submit" class="btn btn-info">Show Latest Log File</button>
     </form>
+
     <form action="{{ url_for('download_log') }}" method="get">
       <button type="submit" class="btn btn-success">Download Latest Log File</button>
     </form>
+
     <form action="{{ url_for('rerun_program') }}" method="post" onsubmit="return confirm('Are you sure you want to rerun the program?');">
       <button type="submit" class="btn btn-danger">Rerun Program</button>
     </form>
   </div>
+
 </div>
 </body>
 </html>
@@ -504,7 +513,8 @@ def parse_dashboard_data():
       "clients": len(user_rows),
       "logged_in": sum(1 for u in user_rows if u["login"] == "OK"),
       "trading_enabled": sum(1 for u in user_rows if u["trading"] == "ENABLED"),
-      "total_mtm": round(sum(u["latest_mtm"] for u in user_rows), 2),
+      # "total_mtm": round(sum(u["latest_mtm"] for u in user_rows), 2), 
+      "total_mtm": round(sum(totals_by_client.values()), 2),
       "total_realised": round(sum(u["realised"] for u in user_rows), 2),
       "total_net_position": sum(u["net_position"] for u in user_rows),
       "order_attempts": len(order_attempts),
