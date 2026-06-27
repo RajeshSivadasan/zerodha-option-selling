@@ -486,8 +486,8 @@ def api_status():
 @app.post("/api/start")
 def api_start():
     try:
-        compute_client, network_client = get_clients()
-        instance = compute_client.get_instance(INSTANCE_ID).data
+        compute_client, network_client, instance_id = get_clients()
+        instance = compute_client.get_instance(instance_id).data
 
         current_state = instance.lifecycle_state
 
@@ -512,7 +512,7 @@ def api_start():
                 "previous_state": current_state
             })
 
-        response = compute_client.instance_action(INSTANCE_ID, "START")
+        response = compute_client.instance_action(instance_id, "START")
 
         return JSONResponse({
             "status": "success",
