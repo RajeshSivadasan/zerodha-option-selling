@@ -915,14 +915,13 @@ def place_order(kiteuser,tradingsymbol,qty,limit_price=0.0,transaction_type="SEL
     # Skip placing orders with zero or negative quantity
     try:
         if int(qty) <= 0:
-            iLog(f"[{kiteuser['userid_masked']}]| place_order(): Skipping order because qty={qty} <= 0", True)
+            iLog(f"[{kiteuser['userid_masked']}]| place_order(): Skipping order because quantity is <= 0 (qty={qty})", True)
             return None
     except Exception:
         # if qty cannot be interpreted as int, proceed and let place_order handle errors
         pass
 
     if limit_price == 0.0 : order_type = "MARKET"
-
     
 
     # Place orders for all users
@@ -974,13 +973,13 @@ def book_profit(kiteuser):
     df_pos = get_positions(kiteuser)
     # iLog(f"df_pos={df_pos}")
 
-    # Print existing positions in log
-    if not df_pos.empty:    
-        for opt in df_pos.itertuples():
-            iLog(strMsgSuffix + f"Current Position : tradingsymbol={opt.tradingsymbol} opt.quantity={opt.quantity} opt.ltp={opt.ltp} opt.mtm={opt.mtm} opt.profit_target_amt={opt.profit_target_amt} opt.loss_limit_amt={opt.loss_limit_amt} opt.realised={opt.realised}")
-
     # if no positions exit funciton
     if df_pos.quantity.abs().max()<=1: return
+
+    # Print existing positions in log
+    for opt in df_pos.itertuples():
+        iLog(strMsgSuffix + f"Current Position : tradingsymbol={opt.tradingsymbol} opt.quantity={opt.quantity} opt.ltp={opt.ltp} opt.mtm={opt.mtm} opt.profit_target_amt={opt.profit_target_amt} opt.loss_limit_amt={opt.loss_limit_amt} opt.realised={opt.realised}")
+
 
 
     # position/quantity will be applicable for each symbol
@@ -2311,7 +2310,7 @@ for section in cfg.sections():
         user['expiry_spike_strategy_enabled'] = int(cfg.get(section, "expiry_spike_strategy_enabled"))   # 0/1
         user['place_orders'] = int(cfg.get(section, "place_orders"))
         user["partial_profit_booked_symbols"]={}    # Initialise dict to track partial profit booking per symbol
-
+        user['trail_sl_enabled'] = int(cfg.get(section, "trail_sl_enabled"))   # 0/1
 
         if  cfg.get(section, "root") == 'Y':
             # This part takes care of creating the root kite object which has the API access enabled
@@ -2608,18 +2607,18 @@ if mkt_opn_orders_enabled_global==1 and int(datetime.datetime.now().strftime("%H
         delta_points = abs(nifty_change_points)*0.3
         ltp_ce1 = round(ltp_ce - delta_points)
         ltp_pe1 = round(ltp_pe + delta_points)
-        ce_pe_both = "BOTH"
+        ce_pe_both = "CE" 
     elif nifty_change_points <-100 and nifty_change_points>=-200:
         delta_points = abs(nifty_change_points)*0.45
         ltp_ce1 = round(ltp_ce - delta_points)
         ltp_pe1 = round(ltp_pe + delta_points)
-        ce_pe_both = "PE"   
+        ce_pe_both = "CE"   
     elif nifty_change_points <-200:
         delta_points = abs(nifty_change_points)*0.6
         ltp_ce1 = round(ltp_ce - delta_points)
         ltp_pe1 = round(ltp_pe + delta_points)
         if upper_circuit_limit_pe > ltp_pe1: ltp_pe1 = upper_circuit_limit_pe - 5
-        ce_pe_both = "PE"
+        ce_pe_both = "CE"
 
 
     iLog(strmsgSuffix + f"delta_points = {delta_points} ltp_ce = {ltp_ce}, ltp_pe = {ltp_pe} ltp_ce1 = {ltp_ce1}, ltp_pe1 = {ltp_pe1}",True)
