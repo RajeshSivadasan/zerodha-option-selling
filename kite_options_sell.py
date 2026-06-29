@@ -2769,15 +2769,14 @@ while cur_HHMM >= 915 and cur_HHMM < 1531:
 #----------------------------------------------------------------------------------------
 # Print final MTM and Positions for each user
 for kiteuser in kite_users_all:
-    df_pos = get_positions(kiteuser)
-    trades = kiteuser["kite_object"].trades()
-    realised_pnl = calculate_realised_pnl(trades)
-
-    # Claude code
-    positions = kiteuser["kite_object"].positions()["net"]
-    realised_pnl = calculate_realised_pnl(positions)
-
-    iLog(f"[{kiteuser['userid_masked']}]| Total MTM: {round(sum(df_pos.mtm),2)} Todays P\\L: {round(realised_pnl,2)} \nPositions:\n {df_pos[['tradingsymbol', 'quantity', 'mtm']]}",True,True)
+    try:
+        df_pos = get_positions(kiteuser)
+        # Claude code
+        positions = kiteuser["kite_object"].positions()["net"]
+        realised_pnl = calculate_realised_pnl(positions)
+        iLog(f"[{kiteuser['userid_masked']}]| Total MTM: {round(sum(df_pos.mtm),2)} Todays P\\L: {round(realised_pnl,2)} \nPositions:\n {df_pos[['tradingsymbol', 'quantity', 'mtm']]}",True,True)
+    except Exception as e:
+        iLog(f"[{kiteuser['userid_masked']}]| Exception '{e}' occured while fetching final positions and MTM.", True, True)
 
 if dow==delete_old_log_files_dow:  # Monday
     delete_old_log_files(log_dir="./log", days=delete_old_log_files_days)  # Delete old log files every monday for the last 30 days
