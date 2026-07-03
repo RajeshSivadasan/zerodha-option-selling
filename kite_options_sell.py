@@ -1,4 +1,4 @@
-version = "1.5.4.41"
+version = "1.5.4.42"
 # First time for each user you need to use the below url with apikey and authorize manually in the browser
 # https://kite.trade/connect/login?api_key=your_api_key
 
@@ -622,18 +622,19 @@ def place_NSE_option_orders_fixed(kiteuser):
         if dict_nifty_ce["tradingsymbol"] in df_pos.tradingsymbol.values:
             if float(dict_nifty_ce["last_price"]) <= ce_cap_price : # 15.0:
                 place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp1_lst[1]), float(nifty_ltp1_lst[0]))   # 30
-                place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp2_lst[1]), float(nifty_ltp2_lst[0]))   # 60
-                place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
+                # Place order only if qty > 0
+                if int(nifty_ltp2_lst[1])>0 : place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp2_lst[1]), float(nifty_ltp2_lst[0]))   # 60
+                if int(nifty_ltp3_lst[1])>0 : place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
             
             elif float(dict_nifty_ce["last_price"]) > ce_cap_price and float(dict_nifty_ce["last_price"]) <= float(nifty_ltp1_lst[0]):  # 30
-                place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp2_lst[1]), float(nifty_ltp2_lst[0]))   # 60
-                place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
-                place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp4_lst[1]), float(nifty_ltp4_lst[0]))   # 120
+                if int(nifty_ltp2_lst[1])>0 : place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp2_lst[1]), float(nifty_ltp2_lst[0]))   # 60
+                if int(nifty_ltp3_lst[1])>0 : place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
+                if int(nifty_ltp4_lst[1])>0 : place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp4_lst[1]), float(nifty_ltp4_lst[0]))   # 120
 
             elif float(dict_nifty_ce["last_price"]) > float(nifty_ltp1_lst[0]) and float(dict_nifty_ce["last_price"]) <= float(nifty_ltp2_lst[0]):  # 60
-                place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
-                place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp4_lst[1]), float(nifty_ltp4_lst[0]))   # 90
-                place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp5_lst[1]), float(nifty_ltp5_lst[0]))   # 90
+                if int(nifty_ltp3_lst[1])>0 : place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
+                if int(nifty_ltp4_lst[1])>0 : place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp4_lst[1]), float(nifty_ltp4_lst[0]))   # 90
+                if int(nifty_ltp5_lst[1])>0 : place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp5_lst[1]), float(nifty_ltp5_lst[0]))   # 90
         else:
             if curr_expiry_date == datetime.date.today():
                 # On expiry day, place market order for CE if risk profile is not Low. For Low risk profile, no market order and start placing orders from level 1 (30% qty at 30% target) instead of level 0 (30% qty at 30% target) to avoid order getting executed at higher price due to volatility on expiry day
@@ -641,35 +642,35 @@ def place_NSE_option_orders_fixed(kiteuser):
             else:
                 place_order(kiteuser, dict_nifty_ce["tradingsymbol"], ce_cap_qty, 0.0)  # CE Market Order
                 
-            place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp1_lst[1]), float(nifty_ltp1_lst[0]))   # 30
-            place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp2_lst[1]), float(nifty_ltp2_lst[0]))   # 60
-            place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
+            if int(nifty_ltp1_lst[1])>0 : place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp1_lst[1]), float(nifty_ltp1_lst[0]))   # 30
+            if int(nifty_ltp2_lst[1])>0 : place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp2_lst[1]), float(nifty_ltp2_lst[0]))   # 60
+            if int(nifty_ltp3_lst[1])>0 : place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
 
         
         if dict_nifty_pe["tradingsymbol"] in df_pos.tradingsymbol.values:
             if float(dict_nifty_pe["last_price"]) <= pe_cap_price :
-                place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp1_lst[1]), float(nifty_ltp1_lst[0]))   # 30
-                place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp2_lst[1]), float(nifty_ltp2_lst[0]))   # 60
-                place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
+                if int(nifty_ltp1_lst[1])>0 : place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp1_lst[1]), float(nifty_ltp1_lst[0]))   # 30
+                if int(nifty_ltp2_lst[1])>0 : place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp2_lst[1]), float(nifty_ltp2_lst[0]))   # 60
+                if int(nifty_ltp3_lst[1])>0 : place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
             
             elif float(dict_nifty_pe["last_price"]) > pe_cap_price and float(dict_nifty_pe["last_price"]) <= float(nifty_ltp1_lst[0]):  # 30
-                place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp2_lst[1]), float(nifty_ltp2_lst[0]))   # 60
-                place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
-                place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp4_lst[1]), float(nifty_ltp4_lst[0]))   # 120
+                if int(nifty_ltp2_lst[1])>0 : place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp2_lst[1]), float(nifty_ltp2_lst[0]))   # 60
+                if int(nifty_ltp3_lst[1])>0 : place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
+                if int(nifty_ltp4_lst[1])>0 : place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp4_lst[1]), float(nifty_ltp4_lst[0]))   # 120
                 
             elif float(dict_nifty_pe["last_price"]) > float(nifty_ltp1_lst[0]) and float(dict_nifty_pe["last_price"]) <= float(nifty_ltp2_lst[0]):  # 60
-                place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
-                place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp4_lst[1]), float(nifty_ltp4_lst[0]))   # 120
-                place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp5_lst[1]), float(nifty_ltp5_lst[0]))   # 150
+                if int(nifty_ltp3_lst[1])>0 : place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
+                if int(nifty_ltp4_lst[1])>0 : place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp4_lst[1]), float(nifty_ltp4_lst[0]))   # 120
+                if int(nifty_ltp5_lst[1])>0 : place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp5_lst[1]), float(nifty_ltp5_lst[0]))   # 150
         else:
             if curr_expiry_date == datetime.date.today():
                 if risk_profile != 'L': place_order(kiteuser, dict_nifty_pe["tradingsymbol"], pe_cap_qty, 0.0)  # round(dict_nifty_pe["last_price"] - 5.0,1)
             else:
                 place_order(kiteuser, dict_nifty_pe["tradingsymbol"], pe_cap_qty, 0.0)
 
-            place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp1_lst[1]), float(nifty_ltp1_lst[0]))   # 30
-            place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp2_lst[1]), float(nifty_ltp2_lst[0]))   # 60
-            place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
+            if int(nifty_ltp1_lst[1])>0 : place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp1_lst[1]), float(nifty_ltp1_lst[0]))   # 30
+            if int(nifty_ltp2_lst[1])>0 : place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp2_lst[1]), float(nifty_ltp2_lst[0]))   # 60
+            if int(nifty_ltp3_lst[1])>0 : place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
 
 
         # orders for existing options 
@@ -689,18 +690,18 @@ def place_NSE_option_orders_fixed(kiteuser):
                 
                 # Get last price of the option
                 if float(opt.last_price ) <= float(nifty_ltp1_lst[price_idx]):
-                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp2_lst[qty_idx]), float(nifty_ltp2_lst[price_idx]))   # 60
-                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp3_lst[qty_idx]), float(nifty_ltp3_lst[price_idx]))   # 90
-                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp4_lst[qty_idx]), float(nifty_ltp4_lst[price_idx]))   # 120
+                    if int(nifty_ltp2_lst[qty_idx])>0 : place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp2_lst[qty_idx]), float(nifty_ltp2_lst[price_idx]))   # 60
+                    if int(nifty_ltp3_lst[qty_idx])>0 : place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp3_lst[qty_idx]), float(nifty_ltp3_lst[price_idx]))   # 90
+                    if int(nifty_ltp4_lst[qty_idx])>0 : place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp4_lst[qty_idx]), float(nifty_ltp4_lst[price_idx]))   # 120
                 
                 elif float(opt.last_price ) > float(nifty_ltp1_lst[price_idx]) and float(opt.last_price ) <= float(nifty_ltp2_lst[price_idx]):
-                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp3_lst[qty_idx]), float(nifty_ltp3_lst[price_idx]))   # 90
-                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp4_lst[qty_idx]), float(nifty_ltp4_lst[price_idx]))   # 120
-                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp5_lst[qty_idx]), float(nifty_ltp5_lst[price_idx]))   # 150   
+                    if int(nifty_ltp3_lst[qty_idx])>0 : place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp3_lst[qty_idx]), float(nifty_ltp3_lst[price_idx]))   # 90
+                    if int(nifty_ltp4_lst[qty_idx])>0 : place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp4_lst[qty_idx]), float(nifty_ltp4_lst[price_idx]))   # 120
+                    if int(nifty_ltp5_lst[qty_idx])>0 : place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp5_lst[qty_idx]), float(nifty_ltp5_lst[price_idx]))   # 150   
 
                 elif float(opt.last_price ) > float(nifty_ltp2_lst[price_idx]) and float(opt.last_price ) <= float(nifty_ltp3_lst[price_idx]):
-                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp4_lst[qty_idx]), float(nifty_ltp4_lst[price_idx]))   # 120
-                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp5_lst[qty_idx]), float(nifty_ltp5_lst[price_idx]))   # 150
+                    if int(nifty_ltp4_lst[qty_idx])>0 : place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp4_lst[qty_idx]), float(nifty_ltp4_lst[price_idx]))   # 120
+                    if int(nifty_ltp5_lst[qty_idx])>0 : place_order(kiteuser, opt.tradingsymbol, base_qty * int(nifty_ltp5_lst[qty_idx]), float(nifty_ltp5_lst[price_idx]))   # 150
 
     # If no existing positions found, place new orders for the currently selected CE/PE only
     else:    
@@ -808,18 +809,18 @@ def place_BSE_option_orders_fixed(kiteuser):
         if dict_sensex_ce["tradingsymbol"] in df_pos.tradingsymbol.values:
             if float(dict_sensex_ce["last_price"]) <= float(sensex_ce_max_price_limit[0]) :    #30.0
                 place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp1_lst[1]), float(sensex_ltp1_lst[0]), exchange='BFO')    # 50.0,1
-                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')    # 100.0,1
-                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')    # 150.0,2
+                if int(sensex_ltp2_lst[1]) > 0: place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')    # 100.0,1
+                if int(sensex_ltp3_lst[1]) > 0: place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')    # 150.0,2
             
             elif float(dict_sensex_ce["last_price"]) > float(sensex_ce_max_price_limit[0]) and float(dict_sensex_ce["last_price"]) <= float(sensex_ltp1_lst[0]):    # 50.0,1
-                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')   # 100.0,1
-                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')   # 150.0,1
-                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp4_lst[1]), float(sensex_ltp4_lst[0]), exchange='BFO')   # 200.0,1
+                if int(sensex_ltp2_lst[1]) > 0: place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')   # 100.0,1
+                if int(sensex_ltp3_lst[1]) > 0: place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')   # 150.0,1
+                if int(sensex_ltp4_lst[1]) > 0: place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp4_lst[1]), float(sensex_ltp4_lst[0]), exchange='BFO')   # 200.0,1
 
             elif float(dict_sensex_ce["last_price"]) > float(sensex_ltp1_lst[0]) and float(dict_sensex_ce["last_price"]) <= float(sensex_ltp2_lst[0]):    # 100.0,1
-                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')   # 150.0,1
-                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp4_lst[1]), float(sensex_ltp4_lst[0]), exchange='BFO')   # 200.0,1
-                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp5_lst[1]), float(sensex_ltp5_lst[0]), exchange='BFO')   # 250.0,1
+                if int(sensex_ltp3_lst[1]) > 0: place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')   # 150.0,1
+                if int(sensex_ltp4_lst[1]) > 0: place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp4_lst[1]), float(sensex_ltp4_lst[0]), exchange='BFO')   # 200.0,1
+                if int(sensex_ltp5_lst[1]) > 0: place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp5_lst[1]), float(sensex_ltp5_lst[0]), exchange='BFO')   # 250.0,1
         else:
                 # if curr_expiry_date_BFO != datetime.date.today(): place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty, float(sensex_ltp1_lst[0]), exchange='BFO')   # 50.0,1
                 if curr_expiry_date_BFO == datetime.date.today():
@@ -827,25 +828,25 @@ def place_BSE_option_orders_fixed(kiteuser):
                 else:
                     place_order(kiteuser, dict_sensex_ce["tradingsymbol"], initial_qty, 0.0,exchange='BFO')
 
-                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp1_lst[1]), float(sensex_ltp1_lst[0]), exchange='BFO')
-                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')   # 100.0,1
-                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')   # 150.0,1
+                if int(sensex_ltp1_lst[1]) > 0: place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp1_lst[1]), float(sensex_ltp1_lst[0]), exchange='BFO')
+                if int(sensex_ltp2_lst[1]) > 0: place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')   # 100.0,1
+                if int(sensex_ltp3_lst[1]) > 0: place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')   # 150.0,1
 
         if dict_sensex_pe["tradingsymbol"] in df_pos.tradingsymbol.values:
             if float(dict_sensex_pe["last_price"]) <= float(sensex_pe_max_price_limit[0]) :   # 30.0
-                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp1_lst[1]), float(sensex_ltp1_lst[0]), exchange='BFO')   # 50.0,1
-                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')   # 100.0,1
-                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')   # 150.0,1
+                if int(sensex_ltp1_lst[1]) > 0: place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp1_lst[1]), float(sensex_ltp1_lst[0]), exchange='BFO')   # 50.0,1
+                if int(sensex_ltp2_lst[1]) > 0: place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')   # 100.0,1
+                if int(sensex_ltp3_lst[1]) > 0: place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')   # 150.0,1
             
             elif float(dict_sensex_pe["last_price"]) > float(sensex_pe_max_price_limit[0]) and float(dict_sensex_pe["last_price"]) <= float(sensex_ltp1_lst[0]):   # 50.0,1
-                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')   # 100.0,1
-                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')   # 150.0,1
-                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp4_lst[1]), float(sensex_ltp4_lst[0]), exchange='BFO')   # 200.0,1
+                if int(sensex_ltp2_lst[1]) > 0: place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')   # 100.0,1
+                if int(sensex_ltp3_lst[1]) > 0: place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')   # 150.0,1
+                if int(sensex_ltp4_lst[1]) > 0: place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp4_lst[1]), float(sensex_ltp4_lst[0]), exchange='BFO')   # 200.0,1
                 
             elif float(dict_sensex_pe["last_price"]) > float(sensex_ltp1_lst[0]) and float(dict_sensex_pe["last_price"]) <= float(sensex_ltp2_lst[0]):  # 100.0,1
-                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]),exchange='BFO')    # 150.0,1
-                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp4_lst[1]), float(sensex_ltp4_lst[0]),exchange='BFO')    # 200.0,1
-                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp5_lst[1]), float(sensex_ltp5_lst[0]),exchange='BFO')    # 250.0,1
+                if int(sensex_ltp3_lst[1]) > 0: place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]),exchange='BFO')    # 150.0,1
+                if int(sensex_ltp4_lst[1]) > 0: place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp4_lst[1]), float(sensex_ltp4_lst[0]),exchange='BFO')    # 200.0,1
+                if int(sensex_ltp5_lst[1]) > 0: place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp5_lst[1]), float(sensex_ltp5_lst[0]),exchange='BFO')    # 250.0,1
         else:
                 # if curr_expiry_date_BFO != datetime.date.today(): place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty, float(sensex_ltp1_lst[0]), exchange='BFO')   # 50.0,1
                 if curr_expiry_date_BFO == datetime.date.today():
@@ -853,9 +854,9 @@ def place_BSE_option_orders_fixed(kiteuser):
                 else:
                     place_order(kiteuser, dict_sensex_pe["tradingsymbol"], initial_qty, 0.0,exchange='BFO')
 
-                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp1_lst[1]), float(sensex_ltp1_lst[0]), exchange='BFO')   # 50.0,1
-                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')   # 100.0,1
-                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')   # 150.0,1
+                if int(sensex_ltp1_lst[1]) > 0: place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp1_lst[1]), float(sensex_ltp1_lst[0]), exchange='BFO')   # 50.0,1
+                if int(sensex_ltp2_lst[1]) > 0: place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')   # 100.0,1
+                if int(sensex_ltp3_lst[1]) > 0: place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')   # 150.0,1
 
 
 
@@ -868,18 +869,18 @@ def place_BSE_option_orders_fixed(kiteuser):
                 iLog(strMsgPrefix + f"Placing orders for existing option {opt.tradingsymbol} with last_price={opt.last_price}")
                 # Get last price of the option
                 if float(opt.last_price ) <= float(sensex_ltp1_lst[0]):
-                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')   # 60
-                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')   # 90
-                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(sensex_ltp4_lst[1]), float(sensex_ltp4_lst[0]), exchange='BFO')   # 120
+                    if int(sensex_ltp2_lst[1]) > 0: place_order(kiteuser, opt.tradingsymbol, base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')   # 60
+                    if int(sensex_ltp3_lst[1]) > 0: place_order(kiteuser, opt.tradingsymbol, base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')   # 90
+                    if int(sensex_ltp4_lst[1]) > 0: place_order(kiteuser, opt.tradingsymbol, base_qty * int(sensex_ltp4_lst[1]), float(sensex_ltp4_lst[0]), exchange='BFO')   # 120
                 
                 elif float(opt.last_price ) > float(sensex_ltp1_lst[0]) and float(opt.last_price ) <= float(sensex_ltp2_lst[0]):
-                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')   # 90
-                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(sensex_ltp4_lst[1]), float(sensex_ltp4_lst[0]), exchange='BFO')   # 120
-                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(sensex_ltp5_lst[1]), float(sensex_ltp5_lst[0]), exchange='BFO')   # 150   
+                    if int(sensex_ltp3_lst[1]) > 0: place_order(kiteuser, opt.tradingsymbol, base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')   # 90
+                    if int(sensex_ltp4_lst[1]) > 0: place_order(kiteuser, opt.tradingsymbol, base_qty * int(sensex_ltp4_lst[1]), float(sensex_ltp4_lst[0]), exchange='BFO')   # 120
+                    if int(sensex_ltp5_lst[1]) > 0: place_order(kiteuser, opt.tradingsymbol, base_qty * int(sensex_ltp5_lst[1]), float(sensex_ltp5_lst[0]), exchange='BFO')   # 150   
 
                 elif float(opt.last_price ) > float(sensex_ltp2_lst[0]) and float(opt.last_price ) <= float(sensex_ltp3_lst[0]):
-                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(sensex_ltp4_lst[1]), float(sensex_ltp4_lst[0]), exchange='BFO')   # 120
-                    place_order(kiteuser, opt.tradingsymbol, base_qty * int(sensex_ltp5_lst[1]), float(sensex_ltp5_lst[0]), exchange='BFO')   # 150
+                    if int(sensex_ltp4_lst[1]) > 0: place_order(kiteuser, opt.tradingsymbol, base_qty * int(sensex_ltp4_lst[1]), float(sensex_ltp4_lst[0]), exchange='BFO')   # 120
+                    if int(sensex_ltp5_lst[1]) > 0: place_order(kiteuser, opt.tradingsymbol, base_qty * int(sensex_ltp5_lst[1]), float(sensex_ltp5_lst[0]), exchange='BFO')   # 150
 
 
 
@@ -897,14 +898,14 @@ def place_BSE_option_orders_fixed(kiteuser):
             place_order(kiteuser, dict_sensex_pe["tradingsymbol"], initial_qty, 0.0,exchange='BFO') # PE Market Order
 
         # CE Order 2,3,4
-        place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp1_lst[1]), float(sensex_ltp1_lst[0]), exchange='BFO')   # 50.0,1
-        place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')   # 100.0,1
-        place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')   # 150.0,1
+        if int(sensex_ltp1_lst[1]) > 0: place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp1_lst[1]), float(sensex_ltp1_lst[0]), exchange='BFO')   # 50.0,1
+        if int(sensex_ltp2_lst[1]) > 0: place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')   # 100.0,1
+        if int(sensex_ltp3_lst[1]) > 0: place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')   # 150.0,1
 
         # PE Order 2,3,4
-        place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp1_lst[1]), float(sensex_ltp1_lst[0]), exchange='BFO')    # 50.0,1
-        place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')    # 100.0,1
-        place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')    # 150.0,1
+        if int(sensex_ltp1_lst[1]) > 0: place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp1_lst[1]), float(sensex_ltp1_lst[0]), exchange='BFO')    # 50.0,1
+        if int(sensex_ltp2_lst[1]) > 0: place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')    # 100.0,1
+        if int(sensex_ltp3_lst[1]) > 0: place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')    # 150.0,1
 
 
 def place_order(kiteuser,tradingsymbol,qty,limit_price=0.0,transaction_type="SELL",order_type="LIMIT",tag="kite_options_sell",exchange="NFO",market_protection=-1,variety="regular"):
