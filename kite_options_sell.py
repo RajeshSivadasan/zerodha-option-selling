@@ -1,4 +1,4 @@
-version = "1.5.4.40w"
+version = "1.5.4.41"
 # First time for each user you need to use the below url with apikey and authorize manually in the browser
 # https://kite.trade/connect/login?api_key=your_api_key
 
@@ -1703,11 +1703,11 @@ def premarket_orders(kiteuser,ts_ce,ts_pe,ltp_ce1,ltp_pe1,ce_pe_both):
 
     if ce_pe_both == "CE" or ce_pe_both == "BOTH":
         place_order(kiteuser, ts_ce, kiteuser['mkt_opn_orders_nifty_ce_lot']*nifty_opt_per_lot_qty,ltp_ce1,variety="amo")
-        place_order(kiteuser, ts_ce, kiteuser['mkt_opn_orders_nifty_ce2_lot']*nifty_opt_per_lot_qty,ltp_ce1+50,variety="amo")
+        place_order(kiteuser, ts_ce, kiteuser['mkt_opn_orders_nifty_ce2_lot']*nifty_opt_per_lot_qty,round(ltp_ce1*2),variety="amo")
     
     if ce_pe_both == "PE" or ce_pe_both == "BOTH":
         place_order(kiteuser, ts_pe, kiteuser['mkt_opn_orders_nifty_pe_lot']*nifty_opt_per_lot_qty,ltp_pe1,variety="amo")
-        place_order(kiteuser, ts_pe, kiteuser['mkt_opn_orders_nifty_pe2_lot']*nifty_opt_per_lot_qty,ltp_pe1+50,variety="amo")
+        place_order(kiteuser, ts_pe, kiteuser['mkt_opn_orders_nifty_pe2_lot']*nifty_opt_per_lot_qty,round(ltp_pe1*2),variety="amo")
 
 
 
