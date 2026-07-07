@@ -1,4 +1,4 @@
-version = "1.5.4.42"
+version = "1.5.4.43"
 # First time for each user you need to use the below url with apikey and authorize manually in the browser
 # https://kite.trade/connect/login?api_key=your_api_key
 
@@ -999,7 +999,12 @@ def book_profit(kiteuser):
         strMsg = strMsgSuffix + f" Overall mtm={mtm} profit_target={profit_target} net_margin_utilised={net_margin_utilised} kite_margin={kite_margin}" 
         iLog(strMsg,True)
 
-    
+    # check global auto profit booking flag
+    if auto_profit_booking_global == 0:
+        iLog(strMsgSuffix+" Auto Profit booking disabled globally !")
+        return
+
+
     # Book profit if auto_profit_booking is enabled and any of the position has achieved the profit target
     if kiteuser['auto_profit_booking'] == 1 :
         df_pos = df_pos[df_pos.quantity.abs()>0]  # Consider only open positions for profit booking
@@ -1277,7 +1282,7 @@ def get_realtime_config():
     ''''
     Set the realtime configuration parmeters after each minute or so
     '''
-    global option_sell_type, stratgy1_entry_time, stratgy2_entry_time, kill_switch
+    global option_sell_type, stratgy1_entry_time, stratgy2_entry_time, kill_switch, auto_profit_booking_global
 
     strmsgSuffix = "[ROOT99]| get_realtime_config():"
 
@@ -1288,6 +1293,7 @@ def get_realtime_config():
     stratgy1_entry_time = int(cfg.get("realtime", "stratgy1_entry_time"))
     stratgy2_entry_time = int(cfg.get("realtime", "stratgy2_entry_time"))
     kill_switch = int(cfg.get("realtime", "kill_switch"))  # If 1 exit the program
+    auto_profit_booking_global = int(cfg.get("realtime", "auto_profit_booking_global"))
     if kill_switch == 1:
         iLog(f"{strmsgSuffix} Found Kill switch set to 1 in .ini file. Program to be Aborted.",True,True)
         # Reset the kill switch to 0 in the .ini file
@@ -2206,6 +2212,7 @@ option_sell_type = cfg.get("realtime", "option_sell_type")
 stratgy1_entry_time = int(cfg.get("realtime", "stratgy1_entry_time"))
 stratgy2_entry_time = int(cfg.get("realtime", "stratgy2_entry_time"))
 kill_switch = int(cfg.get("realtime", "kill_switch"))  # If 1 exit the program
+auto_profit_booking_global = int(cfg.get("realtime", "auto_profit_booking_global"))
 #############################################################################
 
 # profit_booking_qty_perc = int(cfg.get("info", "profit_booking_qty_perc"))  
