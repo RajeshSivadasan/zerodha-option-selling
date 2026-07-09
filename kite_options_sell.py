@@ -1,4 +1,4 @@
-version = "1.5.4.43"
+version = "1.5.4.44"
 # First time for each user you need to use the below url with apikey and authorize manually in the browser
 # https://kite.trade/connect/login?api_key=your_api_key
 
@@ -569,7 +569,7 @@ def get_nifty_ltp_values(risk_profile):
     return nifty_strike_selection_cap, nifty_ltp1_lst, nifty_ltp2_lst, nifty_ltp3_lst, nifty_ltp4_lst, nifty_ltp5_lst    
 
 
-def place_NSE_option_orders_fixed(kiteuser):
+def place_NSE_option_orders_fixed(kiteuser,ce_pe_both='BOTH'):
     '''
     This is Strategy1. Dependency on get_options_NSE() to get the dict_nifty_ce and dict_nifty_pe; get_options need optimisations
     Place fixed orders for CE/PE 
@@ -578,6 +578,7 @@ def place_NSE_option_orders_fixed(kiteuser):
     strMsgPrefix = f"[{kiteuser['userid_masked']}]| place_NSE_option_orders_fixed(): "
 
     iLog(strMsgPrefix)
+    
     
     base_qty = int(kiteuser['nifty_opt_base_lot']) * nifty_opt_per_lot_qty
     # initial_qty = int(kiteuser['nifty_opt_initial_lot']) * nifty_opt_per_lot_qty
@@ -619,6 +620,7 @@ def place_NSE_option_orders_fixed(kiteuser):
     if call_options_count+put_options_count > 0:
         df_pos = df_pos[df_pos.tradingsymbol.str.endswith(('CE','PE'), na=False) & (df_pos['quantity'].abs() > 0)]
 
+        # For Existing CE positions
         if dict_nifty_ce["tradingsymbol"] in df_pos.tradingsymbol.values:
             if float(dict_nifty_ce["last_price"]) <= ce_cap_price : # 15.0:
                 place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp1_lst[1]), float(nifty_ltp1_lst[0]))   # 30
@@ -635,18 +637,25 @@ def place_NSE_option_orders_fixed(kiteuser):
                 if int(nifty_ltp3_lst[1])>0 : place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
                 if int(nifty_ltp4_lst[1])>0 : place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp4_lst[1]), float(nifty_ltp4_lst[0]))   # 90
                 if int(nifty_ltp5_lst[1])>0 : place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp5_lst[1]), float(nifty_ltp5_lst[0]))   # 90
+        
+        # For New CE positions
         else:
             if curr_expiry_date == datetime.date.today():
                 # On expiry day, place market order for CE if risk profile is not Low. For Low risk profile, no market order and start placing orders from level 1 (30% qty at 30% target) instead of level 0 (30% qty at 30% target) to avoid order getting executed at higher price due to volatility on expiry day
-                if risk_profile != 'L': place_order(kiteuser, dict_nifty_ce["tradingsymbol"], ce_cap_qty, 0.0)  # nifty_opt_per_lot_qty * int(nifty_strike_selection_cap[1])  # round(dict_nifty_ce["last_price"] - 5.0,1)
+                if risk_profile != 'L': 
+                    if ce_pe_both == 'CE' or ce_pe_both == 'BOTH':
+                        place_order(kiteuser, dict_nifty_ce["tradingsymbol"], ce_cap_qty, 0.0)  # nifty_opt_per_lot_qty * int(nifty_strike_selection_cap[1])  # round(dict_nifty_ce["last_price"] - 5.0,1)
             else:
-                place_order(kiteuser, dict_nifty_ce["tradingsymbol"], ce_cap_qty, 0.0)  # CE Market Order
+                if ce_pe_both == 'CE' or ce_pe_both == 'BOTH':
+                    place_order(kiteuser, dict_nifty_ce["tradingsymbol"], ce_cap_qty, 0.0)  # CE Market Order
                 
+            
             if int(nifty_ltp1_lst[1])>0 : place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp1_lst[1]), float(nifty_ltp1_lst[0]))   # 30
             if int(nifty_ltp2_lst[1])>0 : place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp2_lst[1]), float(nifty_ltp2_lst[0]))   # 60
             if int(nifty_ltp3_lst[1])>0 : place_order(kiteuser, dict_nifty_ce["tradingsymbol"], base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
 
         
+        # For Existing PE positions
         if dict_nifty_pe["tradingsymbol"] in df_pos.tradingsymbol.values:
             if float(dict_nifty_pe["last_price"]) <= pe_cap_price :
                 if int(nifty_ltp1_lst[1])>0 : place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp1_lst[1]), float(nifty_ltp1_lst[0]))   # 30
@@ -662,11 +671,16 @@ def place_NSE_option_orders_fixed(kiteuser):
                 if int(nifty_ltp3_lst[1])>0 : place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp3_lst[1]), float(nifty_ltp3_lst[0]))   # 90
                 if int(nifty_ltp4_lst[1])>0 : place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp4_lst[1]), float(nifty_ltp4_lst[0]))   # 120
                 if int(nifty_ltp5_lst[1])>0 : place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp5_lst[1]), float(nifty_ltp5_lst[0]))   # 150
+        
+        # For New PE positions
         else:
             if curr_expiry_date == datetime.date.today():
-                if risk_profile != 'L': place_order(kiteuser, dict_nifty_pe["tradingsymbol"], pe_cap_qty, 0.0)  # round(dict_nifty_pe["last_price"] - 5.0,1)
+                if risk_profile != 'L': 
+                    if ce_pe_both == 'PE' or ce_pe_both == 'BOTH':
+                        place_order(kiteuser, dict_nifty_pe["tradingsymbol"], pe_cap_qty, 0.0)  # round(dict_nifty_pe["last_price"] - 5.0,1)
             else:
-                place_order(kiteuser, dict_nifty_pe["tradingsymbol"], pe_cap_qty, 0.0)
+                if ce_pe_both == 'PE' or ce_pe_both == 'BOTH':
+                    place_order(kiteuser, dict_nifty_pe["tradingsymbol"], pe_cap_qty, 0.0)
 
             if int(nifty_ltp1_lst[1])>0 : place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp1_lst[1]), float(nifty_ltp1_lst[0]))   # 30
             if int(nifty_ltp2_lst[1])>0 : place_order(kiteuser, dict_nifty_pe["tradingsymbol"], base_qty * int(nifty_ltp2_lst[1]), float(nifty_ltp2_lst[0]))   # 60
@@ -708,11 +722,15 @@ def place_NSE_option_orders_fixed(kiteuser):
         #CE/PE order 0
         if curr_expiry_date == datetime.date.today():
             if risk_profile != 'L':
-                place_order(kiteuser, dict_nifty_ce["tradingsymbol"], ce_cap_qty, 0.0)  # round(dict_nifty_ce["last_price"] - 5.0,1)
-                place_order(kiteuser, dict_nifty_pe["tradingsymbol"], pe_cap_qty, 0.0) 
+                if ce_pe_both == 'CE' or ce_pe_both == 'BOTH':
+                    place_order(kiteuser, dict_nifty_ce["tradingsymbol"], ce_cap_qty, 0.0)  # round(dict_nifty_ce["last_price"] - 5.0,1)
+                if ce_pe_both == 'PE' or ce_pe_both == 'BOTH':
+                    place_order(kiteuser, dict_nifty_pe["tradingsymbol"], pe_cap_qty, 0.0)  # round(dict_nifty_pe["last_price"] - 5.0,1)
         else:
-            place_order(kiteuser, dict_nifty_ce["tradingsymbol"], ce_cap_qty, 0.0) # CE Market Order
-            place_order(kiteuser, dict_nifty_pe["tradingsymbol"], pe_cap_qty, 0.0)  # PE Market Order
+            if ce_pe_both == 'CE' or ce_pe_both == 'BOTH':
+                place_order(kiteuser, dict_nifty_ce["tradingsymbol"], ce_cap_qty, 0.0) # CE Market Order
+            if ce_pe_both == 'PE' or ce_pe_both == 'BOTH':
+                place_order(kiteuser, dict_nifty_pe["tradingsymbol"], pe_cap_qty, 0.0)  # PE Market Order
        
 
         # CE Order 1,2,3
@@ -766,7 +784,7 @@ def get_sensex_ltp_values(risk_profile):
     return sensex_ce_max_price_limit, sensex_pe_max_price_limit, sensex_ltp1_lst, sensex_ltp2_lst, sensex_ltp3_lst, sensex_ltp4_lst, sensex_ltp5_lst
 
 
-def place_BSE_option_orders_fixed(kiteuser):
+def place_BSE_option_orders_fixed(kiteuser,ce_pe_both='BOTH'):
     '''
     Dependency on get_options_BSE() to get the dict_sensex_ce and dict_sensex_pe; get_options need optimisations
     Place fixed orders for CE/PE 
@@ -824,9 +842,12 @@ def place_BSE_option_orders_fixed(kiteuser):
         else:
                 # if curr_expiry_date_BFO != datetime.date.today(): place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty, float(sensex_ltp1_lst[0]), exchange='BFO')   # 50.0,1
                 if curr_expiry_date_BFO == datetime.date.today():
-                    if risk_profile != 'L': place_order(kiteuser, dict_sensex_ce["tradingsymbol"], initial_qty, 0.0,exchange='BFO')
+                    if risk_profile != 'L': 
+                        if ce_pe_both == 'CE' or ce_pe_both == 'BOTH':
+                            place_order(kiteuser, dict_sensex_ce["tradingsymbol"], initial_qty, 0.0,exchange='BFO')
                 else:
-                    place_order(kiteuser, dict_sensex_ce["tradingsymbol"], initial_qty, 0.0,exchange='BFO')
+                    if ce_pe_both == 'CE' or ce_pe_both == 'BOTH':
+                        place_order(kiteuser, dict_sensex_ce["tradingsymbol"], initial_qty, 0.0,exchange='BFO')
 
                 if int(sensex_ltp1_lst[1]) > 0: place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp1_lst[1]), float(sensex_ltp1_lst[0]), exchange='BFO')
                 if int(sensex_ltp2_lst[1]) > 0: place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')   # 100.0,1
@@ -850,9 +871,12 @@ def place_BSE_option_orders_fixed(kiteuser):
         else:
                 # if curr_expiry_date_BFO != datetime.date.today(): place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty, float(sensex_ltp1_lst[0]), exchange='BFO')   # 50.0,1
                 if curr_expiry_date_BFO == datetime.date.today():
-                    if risk_profile != 'L': place_order(kiteuser, dict_sensex_pe["tradingsymbol"], initial_qty, 0.0,exchange='BFO')
+                    if risk_profile != 'L': 
+                        if ce_pe_both == 'PE' or ce_pe_both == 'BOTH':
+                            place_order(kiteuser, dict_sensex_pe["tradingsymbol"], initial_qty, 0.0,exchange='BFO')
                 else:
-                    place_order(kiteuser, dict_sensex_pe["tradingsymbol"], initial_qty, 0.0,exchange='BFO')
+                    if ce_pe_both == 'PE' or ce_pe_both == 'BOTH':
+                        place_order(kiteuser, dict_sensex_pe["tradingsymbol"], initial_qty, 0.0,exchange='BFO')
 
                 if int(sensex_ltp1_lst[1]) > 0: place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp1_lst[1]), float(sensex_ltp1_lst[0]), exchange='BFO')   # 50.0,1
                 if int(sensex_ltp2_lst[1]) > 0: place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp2_lst[1]), float(sensex_ltp2_lst[0]), exchange='BFO')   # 100.0,1
@@ -888,14 +912,20 @@ def place_BSE_option_orders_fixed(kiteuser):
 
         if curr_expiry_date_BFO == datetime.date.today():
             # CE Market Order
-            if risk_profile != 'L': place_order(kiteuser, dict_sensex_ce["tradingsymbol"], initial_qty, 0.0,exchange='BFO')
+            if risk_profile != 'L': 
+                if ce_pe_both == 'CE' or ce_pe_both == 'BOTH':
+                    place_order(kiteuser, dict_sensex_ce["tradingsymbol"], initial_qty, 0.0,exchange='BFO')
             
             # PE Market Order
-            if risk_profile != 'L': place_order(kiteuser, dict_sensex_pe["tradingsymbol"], initial_qty, 0.0,exchange='BFO')
+            if risk_profile != 'L': 
+                if ce_pe_both == 'PE' or ce_pe_both == 'BOTH':
+                    place_order(kiteuser, dict_sensex_pe["tradingsymbol"], initial_qty, 0.0,exchange='BFO')
 
         else:
-            place_order(kiteuser, dict_sensex_ce["tradingsymbol"], initial_qty, 0.0,exchange='BFO') # CE Market Order
-            place_order(kiteuser, dict_sensex_pe["tradingsymbol"], initial_qty, 0.0,exchange='BFO') # PE Market Order
+            if ce_pe_both == 'CE' or ce_pe_both == 'BOTH':
+                place_order(kiteuser, dict_sensex_ce["tradingsymbol"], initial_qty, 0.0,exchange='BFO') # CE Market Order
+            if ce_pe_both == 'PE' or ce_pe_both == 'BOTH':
+                place_order(kiteuser, dict_sensex_pe["tradingsymbol"], initial_qty, 0.0,exchange='BFO') # PE Market Order
 
         # CE Order 2,3,4
         if int(sensex_ltp1_lst[1]) > 0: place_order(kiteuser, dict_sensex_ce["tradingsymbol"], base_qty * int(sensex_ltp1_lst[1]), float(sensex_ltp1_lst[0]), exchange='BFO')   # 50.0,1
@@ -1077,11 +1107,27 @@ def strategy1():
     '''
     
     iLog(f"strategy1(): Far OTM Strangle, dow={dow}")
+
+
+    _, nifty_change_points = get_nifty_price_change()
     
+    ce_pe_both = "BOTH"
+    # -- For Gap up scenarios
+    if nifty_change_points> 0 and nifty_change_points<=100:  
+        ce_pe_both = "BOTH"
+    elif nifty_change_points >100:
+        ce_pe_both = "CE"
+    
+    # -- For Gap down scenarios
+    elif nifty_change_points< 0 and nifty_change_points>=-100:
+        ce_pe_both = "BOTH" 
+    elif nifty_change_points <-100:
+        ce_pe_both = "PE"   
+
     # Check day of week
     if str(dow) in nifty_trade_days :  # Wednesday / Thursday
         with concurrent.futures.ThreadPoolExecutor(max_workers=len(kite_users)) as executor:
-            futures = {executor.submit(place_NSE_option_orders_fixed, kiteuser): kiteuser for kiteuser in kite_users}
+            futures = {executor.submit(place_NSE_option_orders_fixed, kiteuser, ce_pe_both): kiteuser for kiteuser in kite_users}
             for future in concurrent.futures.as_completed(futures):
                 kiteuser = futures[future]
                 try:
@@ -1091,7 +1137,7 @@ def strategy1():
 
     if str(dow) in sensex_trade_days:  # Monday, Tuesday
         with concurrent.futures.ThreadPoolExecutor(max_workers=len(kite_users)) as executor:
-            futures = {executor.submit(place_BSE_option_orders_fixed, kiteuser): kiteuser for kiteuser in kite_users}
+            futures = {executor.submit(place_BSE_option_orders_fixed, kiteuser, ce_pe_both): kiteuser for kiteuser in kite_users}
             for future in concurrent.futures.as_completed(futures):
                 kiteuser = futures[future]
                 try:
@@ -2608,8 +2654,6 @@ if mkt_opn_orders_enabled_global==1 and int(datetime.datetime.now().strftime("%H
         ltp_pe1 = round(ltp_pe - delta_points)
         ce_pe_both = "CE"
 
-
-
     # -- For Gap down scenarios
     elif nifty_change_points< 0 and nifty_change_points>=-100:
         delta_points = abs(nifty_change_points)*0.3
@@ -2620,13 +2664,13 @@ if mkt_opn_orders_enabled_global==1 and int(datetime.datetime.now().strftime("%H
         delta_points = abs(nifty_change_points)*0.45
         ltp_ce1 = round(ltp_ce - delta_points)
         ltp_pe1 = round(ltp_pe + delta_points)
-        ce_pe_both = "CE"   
+        ce_pe_both = "PE"   
     elif nifty_change_points <-200:
         delta_points = abs(nifty_change_points)*0.6
         ltp_ce1 = round(ltp_ce - delta_points)
         ltp_pe1 = round(ltp_pe + delta_points)
         if upper_circuit_limit_pe > ltp_pe1: ltp_pe1 = upper_circuit_limit_pe - 5
-        ce_pe_both = "CE"
+        ce_pe_both = "PE"
 
 
     iLog(strmsgSuffix + f"delta_points = {delta_points} ltp_ce = {ltp_ce}, ltp_pe = {ltp_pe} ltp_ce1 = {ltp_ce1}, ltp_pe1 = {ltp_pe1}",True)
