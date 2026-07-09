@@ -1,4 +1,4 @@
-version = "1.5.4.44"
+version = "1.5.4.45"
 # First time for each user you need to use the below url with apikey and authorize manually in the browser
 # https://kite.trade/connect/login?api_key=your_api_key
 
@@ -815,7 +815,7 @@ def place_BSE_option_orders_fixed(kiteuser,ce_pe_both='BOTH'):
     put_options_count = df_pos[df_pos['tradingsymbol'].str.startswith("SENSEX") & df_pos['tradingsymbol'].str.endswith("PE")].shape[0]
 
 
-
+    # For existing positions
     if call_options_count+put_options_count > 0:
         # Existing positions found, place orders for existing positions
         iLog(strMsgPrefix + f"Existing Call options count={call_options_count}, Put options count={put_options_count}")
@@ -907,7 +907,7 @@ def place_BSE_option_orders_fixed(kiteuser,ce_pe_both='BOTH'):
                     if int(sensex_ltp5_lst[1]) > 0: place_order(kiteuser, opt.tradingsymbol, base_qty * int(sensex_ltp5_lst[1]), float(sensex_ltp5_lst[0]), exchange='BFO')   # 150
 
 
-
+    # For new positions
     else:    
 
         if curr_expiry_date_BFO == datetime.date.today():
@@ -2418,8 +2418,11 @@ if len(kite_users)<1 and len(kite_users_all)<1:
 # ----------------------------
 # if today is tue or wed then use next expiry else use current expiry. .isoweekday() 1 = Monday, 2 = Tuesday
 dow = datetime.date.today().isoweekday()    # Also used in placing orders 
-next_expiry_date = datetime.date.today() + datetime.timedelta( (((nifty_expiry_dow)-datetime.date.today().isoweekday()) % 7)+7 )
 curr_expiry_date = datetime.date.today() + datetime.timedelta( (((nifty_expiry_dow)-datetime.date.today().isoweekday()) % 7))
+next_expiry_date = datetime.date.today() + datetime.timedelta( (((nifty_expiry_dow)-datetime.date.today().isoweekday()) % 7)+7 )
+next2_expiry_date = datetime.date.today() + datetime.timedelta( (((nifty_expiry_dow)-datetime.date.today().isoweekday()) % 7)+14 )
+
+
 
 curr_expiry_date_BFO = datetime.date.today() + datetime.timedelta( (((sensex_expiry_dow)-datetime.date.today().isoweekday()) % 7))   # 1 for Tue, 3 for Thu expiry
 
@@ -2429,8 +2432,21 @@ if (str(curr_expiry_date) in exchange_holiday_dates) and (curr_expiry_date.isowe
 if (str(next_expiry_date) in exchange_holiday_dates) and (next_expiry_date.isoweekday()==nifty_expiry_dow):
     next_expiry_date = next_expiry_date - datetime.timedelta(days=1)
 
+if (str(next2_expiry_date) in exchange_holiday_dates) and (next2_expiry_date.isoweekday()==nifty_expiry_dow):
+    next2_expiry_date = next2_expiry_date - datetime.timedelta(days=1)
+
+
 if (str(curr_expiry_date_BFO) in exchange_holiday_dates) and (curr_expiry_date_BFO.isoweekday()==sensex_expiry_dow):  # If current expiry is holiday and its Thu then move to previous day:
     curr_expiry_date_BFO = curr_expiry_date_BFO - datetime.timedelta(days=1)
+
+
+
+# If not use current expiry (flag to be created) is set to true which ususally during normal regime
+if int(cfg.get("info", "use_current_expiry")) == 0:
+    curr_expiry_date = next_expiry_date
+    next_expiry_date = next2_expiry_date
+
+
 
 # Nifty Expiry 
 # if curr_expiry_date == datetime.date.today():
@@ -2502,6 +2518,10 @@ df = df[ (df.segment=='NFO-OPT')  & (df.name=='NIFTY') & (df.expiry==curr_expiry
 df_nxt_week_expiry = df_all[ (df_all.segment=='NFO-OPT')  & (df_all.name=='NIFTY') & (df_all.expiry==next_expiry_date) ]
 
 
+
+
+
+
 if df.shape[0]==0:
     iLog(strmsgSuffix + "Error. No Nifty options found for trading as per expiry dates. Check holiday dates. Exiting the program.",True,True)
     sys.exit(0)
@@ -2515,7 +2535,7 @@ df = pd.concat([df, df_BFO], ignore_index=True)
 
 # Get a dict of instrument_token and expiry for getting the expiry in the get_positions(); This was giving only the next week
 # expiry contracts hence expiry was getting set to Nan impacting the book_eod_process() not getting fired for the current expiry
-dict_token_expiry = df.set_index('instrument_token').to_dict()['expiry']
+dict_token_expiry = df_all.set_index('instrument_token').to_dict()['expiry']    # Now using all the expiry tokens
 
 # Get NIfty and BankNifty instrument data
 instruments = ["NSE:NIFTY 50","NSE:NIFTY BANK","BSE:SENSEX"]  # Add more indices if needed
@@ -2687,7 +2707,9 @@ if mkt_opn_orders_enabled_global==1 and int(datetime.datetime.now().strftime("%H
                 except Exception as e:
                     iLog(f"[{kiteuser['userid_masked']}]| Exception '{e}' occured while processing market_open_orders() in parallel.", True)
 else:
+    _, nifty_change_points = get_nifty_price_change()
     iLog(strmsgSuffix + f"Market-Open Orders are disabled as per settings or premarket window has passed.",True)
+    iLog(strmsgSuffix + f"Nifty change points at market open = {nifty_change_points}")
 
 
 # Wait till market opens
@@ -2737,7 +2759,7 @@ while cur_HHMM >= 915 and cur_HHMM < 1531:
             iLog(strmsgSuffix + f"Today is Sensex Expiry. Running Expiry Spike Strategy for Sensex.",True,True) 
             expiry_spike_strategy("SENSEX")
         
-          
+
 
     # Run EOD profit booking / Squareoff
     if eod_process_time==cur_HHMM:
@@ -2753,14 +2775,13 @@ while cur_HHMM >= 915 and cur_HHMM < 1531:
     if cur_HHMM > 916:
         # Run book_profit in parallel for all kiteusers
         with concurrent.futures.ThreadPoolExecutor(max_workers=len(kite_users)) as executor:
-            futures = {executor.submit(book_profit, kiteuser): kiteuser for kiteuser in kite_users}
+            futures = {executor.submit(book_profit, kiteuser): kiteuser for kiteuser in kite_users_all}
             for future in concurrent.futures.as_completed(futures):
                 kiteuser = futures[future]
                 try:
                     future.result()
                 except Exception as e:
                     iLog(f"[{kiteuser['userid_masked']}]| Exception '{e}' occured while processing book_profit_or_loss(kiteuser) in parallel.", True)
-
 
 
 
