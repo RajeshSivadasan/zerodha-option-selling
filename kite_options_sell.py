@@ -1,4 +1,4 @@
-version = "1.5.4.45"
+version = "1.5.4.46"
 # First time for each user you need to use the below url with apikey and authorize manually in the browser
 # https://kite.trade/connect/login?api_key=your_api_key
 
@@ -2762,7 +2762,7 @@ while cur_HHMM >= 915 and cur_HHMM < 1531:
 
 
     # Run EOD profit booking / Squareoff
-    if eod_process_time==cur_HHMM:
+    if eod_process_time==cur_HHMM and auto_profit_booking_global==1:
         if book_profit_eod_processed == 0 :
             # Book profit at eod or loss in case expiry
             for kiteuser in kite_users:
