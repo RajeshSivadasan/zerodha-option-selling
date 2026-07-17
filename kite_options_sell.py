@@ -1,4 +1,4 @@
-version = "1.5.4.46"
+version = "1.5.4.47"
 # First time for each user you need to use the below url with apikey and authorize manually in the browser
 # https://kite.trade/connect/login?api_key=your_api_key
 
@@ -2658,12 +2658,12 @@ if mkt_opn_orders_enabled_global==1 and int(datetime.datetime.now().strftime("%H
     ce_pe_both = "BOTH"
     # -- For Gap up scenarios
     if nifty_change_points> 0 and nifty_change_points<=100:  
-        delta_points = abs(nifty_change_points)*0.3
+        delta_points = abs(nifty_change_points)*0.4
         ltp_ce1 = round(ltp_ce + delta_points)
         ltp_pe1 = round(ltp_pe - delta_points)
         ce_pe_both = "BOTH"
     elif nifty_change_points >100 and nifty_change_points<=200:
-        delta_points = abs(nifty_change_points)*0.45
+        delta_points = abs(nifty_change_points)*0.5
         ltp_ce1 = round(ltp_ce + delta_points)
         ltp_pe1 = round(ltp_pe - delta_points)
         ce_pe_both = "CE"
@@ -2676,12 +2676,12 @@ if mkt_opn_orders_enabled_global==1 and int(datetime.datetime.now().strftime("%H
 
     # -- For Gap down scenarios
     elif nifty_change_points< 0 and nifty_change_points>=-100:
-        delta_points = abs(nifty_change_points)*0.3
+        delta_points = abs(nifty_change_points)*0.4
         ltp_ce1 = round(ltp_ce - delta_points)
         ltp_pe1 = round(ltp_pe + delta_points)
         ce_pe_both = "CE" 
     elif nifty_change_points <-100 and nifty_change_points>=-200:
-        delta_points = abs(nifty_change_points)*0.45
+        delta_points = abs(nifty_change_points)*0.5
         ltp_ce1 = round(ltp_ce - delta_points)
         ltp_pe1 = round(ltp_pe + delta_points)
         ce_pe_both = "PE"   
@@ -2693,7 +2693,7 @@ if mkt_opn_orders_enabled_global==1 and int(datetime.datetime.now().strftime("%H
         ce_pe_both = "PE"
 
 
-    iLog(strmsgSuffix + f"delta_points = {delta_points} ltp_ce = {ltp_ce}, ltp_pe = {ltp_pe} ltp_ce1 = {ltp_ce1}, ltp_pe1 = {ltp_pe1}",True)
+    iLog(strmsgSuffix + f"delta_points = {delta_points} ltp_ce = {ltp_ce}, ltp_pe = {ltp_pe} ltp_ce1 = {ltp_ce1}, ltp_pe1 = {ltp_pe1}, upper_circuit_limit_ce = {upper_circuit_limit_ce}, upper_circuit_limit_pe = {upper_circuit_limit_pe}",True)
 
     # Run only in premarket window
     if int(datetime.datetime.now().strftime("%H%M")) < 910:
