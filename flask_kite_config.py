@@ -574,7 +574,7 @@ TEMPLATE_DASHBOARD = """
   <div class="row g-3 mb-3">
     <div class="col-md-2"><div class="card metric-card"><div class="card-body"><div class="small-muted">Clients</div><div class="metric-value">{{ data.summary.clients }}</div></div></div></div>
     <div class="col-md-2"><div class="card metric-card"><div class="card-body"><div class="small-muted">Trading Enabled</div><div class="metric-value">{{ data.summary.trading_enabled }}</div></div></div></div>
-    <div class="col-md-2"><div class="card metric-card"><div class="card-body"><div class="small-muted">Total MTM</div><div class="metric-value {% if data.summary.total_mtm < 0 %}text-danger{% else %}text-success{% endif %}">₹{{ "{:,.0f}".format(data.summary.total_mtm) }}</div></div></div></div>
+    <div class="col-md-2"><div class="card metric-card"><div class="card-body"><div class="small-muted">Total MTM</div><div class="metric-value {% if data.summary.total_mtm < 0 %}text-danger{% else %}text-success{% endif %}">₹{{ data.summary.total_mtm | currency }}</div></div></div></div>
     <div class="col-md-2"><div class="card metric-card"><div class="card-body"><div class="small-muted">Net Position</div><div class="metric-value">{{ data.summary.total_net_position }}</div></div></div></div>
     <div class="col-md-2"><div class="card metric-card"><div class="card-body"><div class="small-muted">Order Errors</div><div class="metric-value {% if data.summary.order_errors > 0 %}text-danger{% else %}text-success{% endif %}">{{ data.summary.order_errors }}</div></div></div></div>
   </div>
@@ -603,7 +603,7 @@ TEMPLATE_DASHBOARD = """
                 <td><strong>Subtotal</strong></td>
                 <td></td>
                 <td></td>
-                <td class="text-end {% if p.mtm < 0 %}text-danger{% elif p.mtm > 0 %}text-success{% endif %}"><strong>₹{{ "{:,.0f}".format(p.mtm) }}</strong></td>
+                <td class="text-end {% if p.mtm < 0 %}text-danger{% elif p.mtm > 0 %}text-success{% endif %}"><strong>₹{{ p.mtm | currency }}</strong></td>
                 <td></td>
                 <td></td>
                 <td></td>
@@ -614,9 +614,9 @@ TEMPLATE_DASHBOARD = """
               <td>{{ p.tradingsymbol }}</td>
               <td class="text-center">{{ p.quantity }}</td>
               <td class="text-end">{{ p.ltp }}</td>
-              <td class="text-end {% if p.mtm < 0 %}text-danger{% elif p.mtm > 0 %}text-success{% endif %}">₹{{ "{:,.0f}".format(p.mtm) }}</td>
-              <td class="text-end">₹{{ "{:,.0f}".format(p.target) }}</td>
-              <td class="text-end">₹{{ "{:,.0f}".format(p.loss_limit) }}</td>
+              <td class="text-end {% if p.mtm < 0 %}text-danger{% elif p.mtm > 0 %}text-success{% endif %}">₹{{ p.mtm | currency }}</td>
+              <td class="text-end">₹{{ p.target | currency }}</td>
+              <td class="text-end">₹{{ p.loss_limit | currency }}</td>
               <td class="text-end {% if p.mtm < 0 %}text-danger{% elif p.mtm > 0 %}text-success{% endif %}">{{ p.progress }}%</td>
               </tr>
             {% endif %}
@@ -912,6 +912,7 @@ def show_log():
     <html lang="en">
     <head>
       <title>Latest Log File</title>
+      <meta http-equiv="refresh" content="60">
       <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
       <style>
         pre { background: #f8f9fa; padding: 1em; border-radius: 5px; max-height: 70vh; overflow-y: auto; }
@@ -965,9 +966,35 @@ def rerun_program():
         flash(f"Failed to rerun program: {e}")
     return redirect(url_for('index'))
 
+def indian_currency(value):
+    if value is None:
+        return "0"
+
+    sign = "-" if value < 0 else ""
+    value = abs(round(value))
+
+    s = str(value)
+    if len(s) <= 3:
+        return sign + s
+
+    last3 = s[-3:]
+    rest = s[:-3]
+
+    result = []
+    while len(rest) > 2:
+        result.insert(0, rest[-2:])
+        rest = rest[:-2]
+
+    if rest:
+        result.insert(0, rest)
+
+    return sign + ",".join(result + [last3])
+
+
+app.jinja_env.filters["currency"] = indian_currency
 
 if __name__ == '__main__':
     # app.run(debug=True)
-    app.run(host='0.0.0.0', port=5000, debug=True)
+    # app.run(host='0.0.0.0', port=5000, debug=True)
     # For production uncomment the below line and comment the above line, set debug=False and use_reloader=False
-    # app.run(host='0.0.0.0', port=5000, debug=False, use_reloader=False)
+    app.run(host='0.0.0.0', port=5000, debug=False, use_reloader=False)
