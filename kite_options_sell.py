@@ -1,4 +1,4 @@
-version = "1.5.4.47"
+version = "1.5.4.48"
 # First time for each user you need to use the below url with apikey and authorize manually in the browser
 # https://kite.trade/connect/login?api_key=your_api_key
 
@@ -2269,7 +2269,7 @@ delete_old_log_files_days = int(cfg.get("info", "delete_old_log_files_days")) # 
 
 book_profit_eod_processed = 0
 
-nifty_expiry_dow = int(cfg.get("info", "nifty_expiry_dow")) # 4  # Usually Friday
+nifty_expiry_dow = int(cfg.get("info", "nifty_expiry_dow")) # 4  # Currently Tuesday
 sensex_expiry_dow = int(cfg.get("info", "sensex_expiry_dow")) # 4  # Usually Thursday
 
 nifty_trade_days = cfg.get("info", "nifty_trade_days").split(",")
@@ -2285,6 +2285,7 @@ nifty_fut_trade_entry_pts = int(cfg.get("info", "nifty_fut_trade_entry_pts"))  #
 nifty_fut_trade_exit_pts = int(cfg.get("info", "nifty_fut_trade_exit_pts"))  # 600
 
 mkt_opn_orders_enabled_global = int(cfg.get("info", "mkt_opn_orders_enabled_global"))  # 0/1
+mkt_opn_orders_days = cfg.get("info", "mkt_opn_orders_days").split(",")  # 0,1,2,3,4
 mkt_opn_orders_gap_points = int(cfg.get("info", "mkt_opn_orders_gap_points"))  # 50 points
 # nifty_non_expiry_trade_days = cfg.get("info", "nifty_non_expiry_trade_days").split(",")
 mkt_opn_ord_opt_typ_CE_PE_BOTH = cfg.get("info", "mkt_opn_ord_opt_typ_CE_PE_BOTH")  # CE / PE / BOTH
@@ -2418,10 +2419,11 @@ if len(kite_users)<1 and len(kite_users_all)<1:
 # ----------------------------
 # if today is tue or wed then use next expiry else use current expiry. .isoweekday() 1 = Monday, 2 = Tuesday
 dow = datetime.date.today().isoweekday()    # Also used in placing orders 
-curr_expiry_date = datetime.date.today() + datetime.timedelta( (((nifty_expiry_dow)-datetime.date.today().isoweekday()) % 7))
+curr_expiry_date = datetime.date.today() + datetime.timedelta( (((nifty_expiry_dow)-datetime.date.today().isoweekday()) % 7) )
 next_expiry_date = datetime.date.today() + datetime.timedelta( (((nifty_expiry_dow)-datetime.date.today().isoweekday()) % 7)+7 )
-next2_expiry_date = datetime.date.today() + datetime.timedelta( (((nifty_expiry_dow)-datetime.date.today().isoweekday()) % 7)+14 )
+next2_expiry_date = datetime.date.today() + datetime.timedelta( (((nifty_expiry_dow)-datetime.date.today().isoweekday()) % 7)+(7*2) )
 
+FourthWk_expiry_date = datetime.date.today() + datetime.timedelta( (((nifty_expiry_dow)-datetime.date.today().isoweekday()) % 7)+(7*3) )
 
 
 curr_expiry_date_BFO = datetime.date.today() + datetime.timedelta( (((sensex_expiry_dow)-datetime.date.today().isoweekday()) % 7))   # 1 for Tue, 3 for Thu expiry
@@ -2435,6 +2437,9 @@ if (str(next_expiry_date) in exchange_holiday_dates) and (next_expiry_date.isowe
 if (str(next2_expiry_date) in exchange_holiday_dates) and (next2_expiry_date.isoweekday()==nifty_expiry_dow):
     next2_expiry_date = next2_expiry_date - datetime.timedelta(days=1)
 
+
+if (str(FourthWk_expiry_date) in exchange_holiday_dates) and (FourthWk_expiry_date.isoweekday()==nifty_expiry_dow):
+    FourthWk_expiry_date = FourthWk_expiry_date - datetime.timedelta(days=1)
 
 if (str(curr_expiry_date_BFO) in exchange_holiday_dates) and (curr_expiry_date_BFO.isoweekday()==sensex_expiry_dow):  # If current expiry is holiday and its Thu then move to previous day:
     curr_expiry_date_BFO = curr_expiry_date_BFO - datetime.timedelta(days=1)
@@ -2615,7 +2620,7 @@ for name, value in list(global_vars.items()):
 # identify market breadth ratio
 ########################################################
 
-if mkt_opn_orders_enabled_global==1 and int(datetime.datetime.now().strftime("%H%M%S")) < 91000:
+if str(dow) in mkt_opn_orders_days and mkt_opn_orders_enabled_global==1 and int(datetime.datetime.now().strftime("%H%M%S")) < 91000:
 
     mkt_opn_orders_enabled_users = [kiteuser for kiteuser in kite_users if kiteuser['mkt_opn_orders_enabled'] == 1] 
 
@@ -2709,7 +2714,7 @@ if mkt_opn_orders_enabled_global==1 and int(datetime.datetime.now().strftime("%H
 else:
     _, nifty_change_points = get_nifty_price_change()
     iLog(strmsgSuffix + f"Market-Open Orders are disabled as per settings or premarket window has passed.",True)
-    iLog(strmsgSuffix + f"Nifty change points at market open = {nifty_change_points}")
+    iLog(strmsgSuffix + f"Nifty change points at market open = {nifty_change_points} and OTM strikes are CE: None and PE: None")
 
 
 # Wait till market opens
