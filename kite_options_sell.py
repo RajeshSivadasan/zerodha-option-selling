@@ -1,8 +1,9 @@
-version = "1.5.4.48"
+version = "1.5.4.49"
 # First time for each user you need to use the below url with apikey and authorize manually in the browser
 # https://kite.trade/connect/login?api_key=your_api_key
 
 # Todo:
+#TODO Expiry strike strategy - option buy nifty @ 20 , sensex @ 50 , target 10 times. SL 50% of cost
 #TODO Check API subscription expiry date of RajPaid app at https://developers.kite.trade/apps and ensure its extended before expiry 16-Oct-2026
 #TODO Reentry\restructure  orders after squareoff or when premium goes down
 # Need to check and update or cancel existing order before placing squareoff order
@@ -1991,7 +1992,7 @@ def check_gamma_blast(nifty_sensex):
 def expiry_spike_strategy(nifty_sensex):
     '''
     Strategy to catch the expiry day spike in Nifty/Sensex options after 2.30 PM on expiry day and place orders accordingly
-    Short option call and put which are below Rs 5  at 30, 40 and 60 points   
+    Buy CE/PE and set SL at 50% of the buying price and target 50% at 5x, and rest at 10x  
     '''
     strMsgSuffix = f"[ROOT99]| expiry_spike_strategy():"
     iLog(strMsgSuffix ) 
@@ -2000,23 +2001,17 @@ def expiry_spike_strategy(nifty_sensex):
     if nifty_sensex == "NIFTY":
         dict_opt_ltp = kite.ltp(lst_nifty_opt)
         exchange = "NFO"
-        ltp = 5
+        ltp = 25
         qty = nifty_opt_per_lot_qty
-        ltp1 = 30.0
-        ltp2 = 60.0
-        ltp3 = 90.0
+
     else:
         dict_opt_ltp = kite.ltp(lst_sensex_opt)
         exchange = "BFO"
-        ltp = 10
+        ltp = 50
         qty = sensex_opt_per_lot_qty
-        ltp1 = 70.0
-        ltp2 = 150.0
-        ltp3 = 200.0
+
         
-    qty1 = qty*2
-    qty2 = qty*3
-    qty3 = qty*4
+    qty = qty*2 # Prameterise this in .ini file for risk profile H,M,L
 
 
     df_opt = pd.DataFrame.from_dict(dict_opt_ltp,orient='index')
@@ -2036,14 +2031,24 @@ def expiry_spike_strategy(nifty_sensex):
             iLog(strMsgSuffix + f"Placing Expiry Spike Strategy orders for user {kiteuser['userid_masked']}")
             # Place orders for the selected options
             if not df_opt_ce.empty:
-                place_order(kiteuser, df_opt_ce.iloc[0].name, qty1, ltp1, exchange=exchange)
-                place_order(kiteuser, df_opt_ce.iloc[0].name, qty2, ltp2, exchange=exchange)
-                place_order(kiteuser, df_opt_ce.iloc[0].name, qty3, ltp3, exchange=exchange)
+                # Place Main order
+                place_order(kiteuser, df_opt_ce.iloc[0].name, qty , 0.0, "BUY",exchange=exchange) 
+
+                # Place SL order
+                place_order(kiteuser, df_opt_ce.iloc[0].name, qty, round(ltp*0.5), exchange=exchange) 
+
+                # Place target order
+                place_order(kiteuser, df_opt_ce.iloc[0].name, qty, ltp*8, exchange=exchange) 
+
 
             if not df_opt_pe.empty:
-                place_order(kiteuser, df_opt_pe.iloc[0].name, qty1, ltp1, exchange=exchange)
-                place_order(kiteuser, df_opt_pe.iloc[0].name, qty2, ltp2, exchange=exchange)
-                place_order(kiteuser, df_opt_pe.iloc[0].name, qty3, ltp3, exchange=exchange)
+                # Place Main order
+                place_order(kiteuser, df_opt_pe.iloc[0].name, qty*2 , 0.0, "BUY",exchange=exchange)
+                # Place SL order
+                place_order(kiteuser, df_opt_pe.iloc[0].name, qty, round(ltp*0.5), exchange=exchange)
+                # Place target order
+                place_order(kiteuser, df_opt_pe.iloc[0].name, qty, ltp*8, exchange=exchange) 
+
 
   
 def calculate_realised_pnl(positions):
@@ -2734,7 +2739,7 @@ nxt_1hr = time.time() + (60 * 60)
 
 
 # Process as per start and end of market timing
-while cur_HHMM >= 915 and cur_HHMM < 1531:
+while cur_HHMM >= 915 and cur_HHMM < 1541:
 
     # Get Volatility index
     # india_vix = kite.ltp('NSE:INDIA VIX')['NSE:INDIA VIX']['last_price']
@@ -2754,7 +2759,7 @@ while cur_HHMM >= 915 and cur_HHMM < 1531:
         place_NSE_call_spread_wrapper()
         last_stratgy2_triggered = cur_HHMM
     
-    
+    # Expiry Spike Strategy
     if expiry_spike_strategy_enabled and (curr_expiry_date == datetime.date.today() or curr_expiry_date_BFO == datetime.date.today()) and cur_HHMM==1420:
         expiry_spike_strategy_enabled = 0   # To ensure that this strategy runs only once in the day at 2:20 PM on expiry day 
         if curr_expiry_date == datetime.date.today():
