@@ -290,6 +290,7 @@ def parse_dashboard_data():
         "login": "-",
         "trading": "-",
         "auto_profit_booking": "-",
+        "mkt_opn_orders_enabled": "-",
         "latest_mtm": 0.0,
         "realised": 0.0,
         "net_position": 0,
@@ -368,9 +369,34 @@ def parse_dashboard_data():
           if m:
               users[m.group(1)]["trading"] = "ENABLED"
 
-      m = re.search(r"\[(.*?)\].*book_profit\(\): auto_profit_booking=(\d+)", line)
+      # Capture user status lines logged explicitly from the main script and both
+      # legacy/newer process-order logs where the setting is emitted on the same line.
+      m = re.search(r"\[(.*?)\].*user_status:\s*auto_profit_booking=(\d+)\s+mkt_opn_orders_enabled=(\d+)", line)
       if m:
           users[m.group(1)]["auto_profit_booking"] = "ON" if m.group(2) == "1" else "OFF"
+          users[m.group(1)]["mkt_opn_orders_enabled"] = "ON" if m.group(3) == "1" else "OFF"
+
+      for status_name, field_name in [
+          ("auto_profit_booking", "auto_profit_booking"),
+          ("mkt_opn_orders_enabled", "mkt_opn_orders_enabled"),
+      ]:
+          m = re.search(rf"\[(.*?)\].*(?:book_profit|process_orders)\(\):\s*{re.escape(status_name)}=(\d+)", line)
+          if m:
+              users[m.group(1)][field_name] = "ON" if m.group(2) == "1" else "OFF"
+
+      user_cfg_matches = list(re.finditer(r"'userid_masked': '([^']+)'", line))
+      for idx, cfg_match in enumerate(user_cfg_matches):
+          user_cfg_name = cfg_match.group(1)
+          end_index = user_cfg_matches[idx + 1].start() if idx + 1 < len(user_cfg_matches) else len(line)
+          cfg_chunk = line[cfg_match.start():end_index]
+
+          cfg_auto_profit = re.search(r"(?:'auto_profit_booking'\s*:\s*|\bauto_profit_booking\s*=\s*)(\d+)", cfg_chunk)
+          if cfg_auto_profit:
+              users[user_cfg_name]["auto_profit_booking"] = "ON" if cfg_auto_profit.group(1) == "1" else "OFF"
+
+          cfg_market_open = re.search(r"(?:'mkt_opn_orders_enabled'\s*:\s*|\bmkt_opn_orders_enabled\s*=\s*)(\d+)", cfg_chunk)
+          if cfg_market_open:
+              users[user_cfg_name]["mkt_opn_orders_enabled"] = "ON" if cfg_market_open.group(1) == "1" else "OFF"
 
       m = re.search(r"\[(.*?)\].*mtm = ([\-\d.]+) Realised = ([\-\d.]+) net_position = ([\-\d.]+)", line)
       if m:
@@ -502,6 +528,9 @@ def parse_dashboard_data():
       elif data["auto_profit_booking"] == "OFF":
           data["status"] = "warning"
           alerts.append(f"{client}: Auto profit booking is OFF")
+      elif data["mkt_opn_orders_enabled"] == "OFF":
+          data["status"] = "warning"
+          alerts.append(f"{client}: Market Open Orders disabled")
       elif data["trading"] == "-":
           data["status"] = "secondary"
       else:
@@ -638,12 +667,12 @@ TEMPLATE_DASHBOARD = """
     <div class="card-header fw-bold bg-primary-subtle">Client Status</div>
     <div class="card-body table-responsive">
       <table class="table table-sm table-bordered align-middle">
-        <thead class="table-light"><tr><th>Client</th><th>Login</th><th>Trading</th><th>Auto Profit</th><th class="text-end">Latest MTM</th><th class="text-end">Realised</th><th class="text-center">Net Position</th><th>Orders</th><th>Errors</th><th>Last Seen</th></tr></thead>
+        <thead class="table-light"><tr><th>Client</th><th>Login</th><th>Trading</th><th>Market Open</th><th>Auto Profit</th><th class="text-end">Latest MTM</th><th class="text-end">Realised</th><th class="text-center">Net Position</th><th>Orders</th><th>Errors</th><th>Last Seen</th></tr></thead>
         <tbody>
         {% for u in data.users %}
           <tr class="table-{{ u.status }}">
             <td><strong>{{ u.client }}</strong></td><td>{{ u.login }}</td>
-            <td>{{ u.trading }}</td><td>{{ u.auto_profit_booking }}</td>
+            <td>{{ u.trading }}</td><td>{{ u.mkt_opn_orders_enabled }}</td><td>{{ u.auto_profit_booking }}</td>
             <td class="text-end {% if u.latest_mtm < 0 %}text-danger{% elif u.latest_mtm > 0 %}text-success{% endif %}">₹{{ "{:,.0f}".format(u.latest_mtm) }}</td>
             <td class="text-end {% if u.realised < 0 %}text-danger{% elif u.realised > 0 %}text-success{% endif %}">₹{{ "{:,.0f}".format(u.realised) }}</td>
             <td class="text-center">{{ u.net_position }}</td>
@@ -995,6 +1024,7 @@ app.jinja_env.filters["currency"] = indian_currency
 
 if __name__ == '__main__':
     # app.run(debug=True)
-    # app.run(host='0.0.0.0', port=5000, debug=True)
+
+    app.run(host='0.0.0.0', port=5000, debug=True)
     # For production uncomment the below line and comment the above line, set debug=False and use_reloader=False
-    app.run(host='0.0.0.0', port=5000, debug=False, use_reloader=False)
+    # app.run(host='0.0.0.0', port=5000, debug=False, use_reloader=False)
