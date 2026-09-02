@@ -1,4 +1,4 @@
-version = "1.5.4.49"
+version = "1.5.4.50"
 # First time for each user you need to use the below url with apikey and authorize manually in the browser
 # https://kite.trade/connect/login?api_key=your_api_key
 
@@ -2001,13 +2001,13 @@ def expiry_spike_strategy(nifty_sensex):
     if nifty_sensex == "NIFTY":
         dict_opt_ltp = kite.ltp(lst_nifty_opt)
         exchange = "NFO"
-        ltp = 25
+        ltp = expiry_spike_strategy_nifty_ltp # 25
         qty = nifty_opt_per_lot_qty
 
     else:
         dict_opt_ltp = kite.ltp(lst_sensex_opt)
         exchange = "BFO"
-        ltp = 50
+        ltp = expiry_spike_strategy_sensex_ltp # 50
         qty = sensex_opt_per_lot_qty
 
         
@@ -2043,7 +2043,7 @@ def expiry_spike_strategy(nifty_sensex):
 
             if not df_opt_pe.empty:
                 # Place Main order
-                place_order(kiteuser, df_opt_pe.iloc[0].name, qty*2 , 0.0, "BUY",exchange=exchange)
+                place_order(kiteuser, df_opt_pe.iloc[0].name, qty , 0.0, "BUY",exchange=exchange)
                 # Place SL order
                 place_order(kiteuser, df_opt_pe.iloc[0].name, qty, round(ltp*0.5), exchange=exchange)
                 # Place target order
@@ -2310,7 +2310,13 @@ df_nifty_opt_ce_short = None
 gamma_blast_enabled = int(cfg.get("info", "gamma_blast_enabled"))   # 0/1
 gamma_start_time = int(cfg.get("info", "gamma_start_time"))   # 1425
 
-expiry_spike_strategy_enabled = int(cfg.get("info", "expiry_spike_strategy_enabled"))   # 0/1
+expiry_spike_strategy_enabled_global = int(cfg.get("info", "expiry_spike_strategy_enabled_global"))   # 0/1
+expiry_spike_strategy_time = int(cfg.get("info", "expiry_spike_strategy_time"))   # 1430
+expiry_spike_strategy_nifty_ltp = int(cfg.get("info", "expiry_spike_strategy_nifty_ltp"))   # 25
+expiry_spike_strategy_sensex_ltp = int(cfg.get("info", "expiry_spike_strategy_sensex_ltp"))   # 50
+
+
+
 premarket_ord_time = int(cfg.get("info", "premarket_ord_time"))   # 90649
 
 SPOT_TOKEN = 0      # Nifty or Sensex spot token
@@ -2371,6 +2377,7 @@ for section in cfg.sections():
         user['place_orders'] = int(cfg.get(section, "place_orders"))
         user["partial_profit_booked_symbols"]={}    # Initialise dict to track partial profit booking per symbol
         user['trail_sl_enabled'] = int(cfg.get(section, "trail_sl_enabled"))   # 0/1
+        iLog(f"[{user['userid_masked']}]| user_status: auto_profit_booking={user['auto_profit_booking']} mkt_opn_orders_enabled={user['mkt_opn_orders_enabled']}")
 
         if  cfg.get(section, "root") == 'Y':
             # This part takes care of creating the root kite object which has the API access enabled
@@ -2667,7 +2674,7 @@ if str(dow) in mkt_opn_orders_days and mkt_opn_orders_enabled_global==1 and int(
 
     ce_pe_both = "BOTH"
     # -- For Gap up scenarios
-    if nifty_change_points> 0 and nifty_change_points<=100:  
+    if nifty_change_points>= 0 and nifty_change_points<=100:  
         delta_points = abs(nifty_change_points)*0.4
         ltp_ce1 = round(ltp_ce + delta_points)
         ltp_pe1 = round(ltp_pe - delta_points)
@@ -2760,8 +2767,8 @@ while cur_HHMM >= 915 and cur_HHMM < 1541:
         last_stratgy2_triggered = cur_HHMM
     
     # Expiry Spike Strategy
-    if expiry_spike_strategy_enabled and (curr_expiry_date == datetime.date.today() or curr_expiry_date_BFO == datetime.date.today()) and cur_HHMM==1420:
-        expiry_spike_strategy_enabled = 0   # To ensure that this strategy runs only once in the day at 2:20 PM on expiry day 
+    if expiry_spike_strategy_enabled_global == 1 and (curr_expiry_date == datetime.date.today() or curr_expiry_date_BFO == datetime.date.today()) and cur_HHMM== expiry_spike_strategy_time :   #1420
+        expiry_spike_strategy_enabled_global = 0   # To ensure that this strategy runs only once in the day at 2:20 PM on expiry day 
         if curr_expiry_date == datetime.date.today():
             iLog(strmsgSuffix + f"Today is Nifty Expiry. Running Expiry Spike Strategy for Nifty.",True,True)
             expiry_spike_strategy("NIFTY")
