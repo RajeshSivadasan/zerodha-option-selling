@@ -986,6 +986,17 @@ def dashboard_data():
 @login_required
 def rerun_program():
     try:
+        # Rename the existing log file to avoid overwriting
+        log_files = sorted(glob.glob(os.path.join(LOG_DIR, "*.log")), key=os.path.getmtime, reverse=True)
+        if log_files:
+            latest_log_file = log_files[0]
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            new_log_file_name = f"kite_options_sell_{timestamp}.log"
+            new_log_file_path = os.path.join(LOG_DIR, new_log_file_name)
+            os.rename(latest_log_file, new_log_file_path)
+            flash(f"Renamed existing log file to {new_log_file_name}")
+
+
         # The command to run
         cmd = "/bin/bash -c 'cd /home/ubuntu/env_kite/scripts && source /home/ubuntu/env_kite/bin/activate && python3 kite_options_sell.py >> /home/ubuntu/env_kite/job_log 2>&1 &'"
         # Run the command in the background
