@@ -1,9 +1,9 @@
-version = "1.5.4.50"
+version = "1.5.4.51"
 # First time for each user you need to use the below url with apikey and authorize manually in the browser
 # https://kite.trade/connect/login?api_key=your_api_key
 
 # Todo:
-#TODO Expiry strike strategy - option buy nifty @ 20 , sensex @ 50 , target 10 times. SL 50% of cost
+#TODO Expiry strike strategy - option buy nifty @ 20 , sensex @ 50 , target 50% @3x 30% @ 4x 20% 5x. 
 #TODO Check API subscription expiry date of RajPaid app at https://developers.kite.trade/apps and ensure its extended before expiry 16-Oct-2026
 #TODO Reentry\restructure  orders after squareoff or when premium goes down
 # Need to check and update or cancel existing order before placing squareoff order
@@ -1032,7 +1032,7 @@ def book_profit(kiteuser):
 
     # check global auto profit booking flag
     if auto_profit_booking_global == 0:
-        iLog(strMsgSuffix+" Auto Profit booking disabled globally !")
+        iLog(strMsgSuffix+"Auto Profit booking disabled globally !")
         return
 
 
@@ -1991,8 +1991,10 @@ def check_gamma_blast(nifty_sensex):
 
 def expiry_spike_strategy(nifty_sensex):
     '''
-    Strategy to catch the expiry day spike in Nifty/Sensex options after 2.30 PM on expiry day and place orders accordingly
-    Buy CE/PE and set SL at 50% of the buying price and target 50% at 5x, and rest at 10x  
+    Strategy to catch the expiry day spike in Nifty/Sensex options after 2.30 PM on expiry day and place orders accordingly:
+    There can be 2 approaches to this strategy:
+    1. Buy CE/PE and set SL at 50% of the buying price and target 50% at 6x, and rest at 9x
+    2. Sell CE/PE at 6x and 9x
     '''
     strMsgSuffix = f"[ROOT99]| expiry_spike_strategy():"
     iLog(strMsgSuffix ) 
@@ -2026,28 +2028,35 @@ def expiry_spike_strategy(nifty_sensex):
     iLog(strMsgSuffix + f"Options filtered for expiry spike strategy: CE :\n{df_opt_ce}\n PE :\n{df_opt_pe}")
     pd.reset_option('display.max_columns')
 
+
+    # Sell approach
     for kiteuser in kite_users:
         if kiteuser['expiry_spike_strategy_enabled']==1:
             iLog(strMsgSuffix + f"Placing Expiry Spike Strategy orders for user {kiteuser['userid_masked']}")
             # Place orders for the selected options
             if not df_opt_ce.empty:
-                # Place Main order
-                place_order(kiteuser, df_opt_ce.iloc[0].name, qty , 0.0, "BUY",exchange=exchange) 
+                # Place 3x sell order
+                place_order(kiteuser, df_opt_ce.iloc[0].name, qty, ltp*expiry_spike_strategy_tgt_multiplier1, exchange=exchange) 
 
-                # Place SL order
-                place_order(kiteuser, df_opt_ce.iloc[0].name, qty, round(ltp*0.5), exchange=exchange) 
+                # Place 6x sell order
+                place_order(kiteuser, df_opt_ce.iloc[0].name, qty, ltp*expiry_spike_strategy_tgt_multiplier2, exchange=exchange) 
 
-                # Place target order
-                place_order(kiteuser, df_opt_ce.iloc[0].name, qty, ltp*8, exchange=exchange) 
+                # Place 9x sell order with double qty
+                place_order(kiteuser, df_opt_ce.iloc[0].name, qty*3, ltp*expiry_spike_strategy_tgt_multiplier3, exchange=exchange) 
+
+                # # Place Main order
+                # place_order(kiteuser, df_opt_ce.iloc[0].name, qty , 0.0, "BUY",exchange=exchange) 
 
 
             if not df_opt_pe.empty:
-                # Place Main order
-                place_order(kiteuser, df_opt_pe.iloc[0].name, qty , 0.0, "BUY",exchange=exchange)
-                # Place SL order
-                place_order(kiteuser, df_opt_pe.iloc[0].name, qty, round(ltp*0.5), exchange=exchange)
-                # Place target order
-                place_order(kiteuser, df_opt_pe.iloc[0].name, qty, ltp*8, exchange=exchange) 
+                # Place 3x sell order
+                place_order(kiteuser, df_opt_pe.iloc[0].name, qty, ltp*expiry_spike_strategy_tgt_multiplier1, exchange=exchange) 
+
+                # Place 6x sell order
+                place_order(kiteuser, df_opt_pe.iloc[0].name, qty, ltp*expiry_spike_strategy_tgt_multiplier2, exchange=exchange) 
+
+                # Place 9x sell order with double qty
+                place_order(kiteuser, df_opt_pe.iloc[0].name, qty*3, ltp*expiry_spike_strategy_tgt_multiplier3, exchange=exchange) 
 
 
   
@@ -2315,6 +2324,10 @@ expiry_spike_strategy_time = int(cfg.get("info", "expiry_spike_strategy_time")) 
 expiry_spike_strategy_nifty_ltp = int(cfg.get("info", "expiry_spike_strategy_nifty_ltp"))   # 25
 expiry_spike_strategy_sensex_ltp = int(cfg.get("info", "expiry_spike_strategy_sensex_ltp"))   # 50
 
+expiry_spike_strategy_tgt_multiplier1 = int(cfg.get("info", "expiry_spike_strategy_tgt_multiplier1"))  # 3 
+expiry_spike_strategy_tgt_multiplier2 = int(cfg.get("info", "expiry_spike_strategy_tgt_multiplier2"))  # 6
+expiry_spike_strategy_tgt_multiplier3 = int(cfg.get("info", "expiry_spike_strategy_tgt_multiplier3"))  # 9
+
 
 
 premarket_ord_time = int(cfg.get("info", "premarket_ord_time"))   # 90649
@@ -2377,7 +2390,6 @@ for section in cfg.sections():
         user['place_orders'] = int(cfg.get(section, "place_orders"))
         user["partial_profit_booked_symbols"]={}    # Initialise dict to track partial profit booking per symbol
         user['trail_sl_enabled'] = int(cfg.get(section, "trail_sl_enabled"))   # 0/1
-        iLog(f"[{user['userid_masked']}]| user_status: auto_profit_booking={user['auto_profit_booking']} mkt_opn_orders_enabled={user['mkt_opn_orders_enabled']}")
 
         if  cfg.get(section, "root") == 'Y':
             # This part takes care of creating the root kite object which has the API access enabled
@@ -2425,6 +2437,10 @@ for section in cfg.sections():
 if len(kite_users)<1 and len(kite_users_all)<1:
     iLog(strmsgSuffix + f"Unable to load or No users found in the .ini file",True)
     sys.exit(0)
+
+
+for user in kite_users_all:
+    iLog(f"[{user['userid_masked']}]| user_status: auto_profit_booking={user['auto_profit_booking']} mkt_opn_orders_enabled={user['mkt_opn_orders_enabled']} expiry_spike_strategy_enabled={user['expiry_spike_strategy_enabled']}" )
 
 
 # Get current/next week expiry 
