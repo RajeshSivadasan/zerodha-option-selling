@@ -1,4 +1,4 @@
-version = "1.5.4.54"
+version = "1.5.4.55"
 # First time for each user you need to use the below url with apikey and authorize manually in the browser
 # https://kite.trade/connect/login?api_key=your_api_key
 
@@ -2178,11 +2178,13 @@ def expiry_spike_strategy(nifty_sensex):
                 # Place 3x sell order
                 place_order(kiteuser, df_opt_ce.iloc[0].name, qty, ltp*expiry_spike_strategy_tgt_multiplier1, exchange=exchange) 
 
-                # Place 6x sell order
-                place_order(kiteuser, df_opt_ce.iloc[0].name, qty, ltp*expiry_spike_strategy_tgt_multiplier2, exchange=exchange) 
+                # Place 6x sell order with 2x qty
+                if expiry_spike_strategy_tgt_multiplier2 > 0:
+                    place_order(kiteuser, df_opt_ce.iloc[0].name, qty*2, ltp*expiry_spike_strategy_tgt_multiplier2, exchange=exchange) 
 
-                # Place 9x sell order with double qty
-                place_order(kiteuser, df_opt_ce.iloc[0].name, qty*3, ltp*expiry_spike_strategy_tgt_multiplier3, exchange=exchange) 
+                # Place 9x sell order with 3x qty
+                if expiry_spike_strategy_tgt_multiplier3 > 0:
+                    place_order(kiteuser, df_opt_ce.iloc[0].name, qty*3, ltp*expiry_spike_strategy_tgt_multiplier3, exchange=exchange) 
 
                 # # Place Main order
                 # place_order(kiteuser, df_opt_ce.iloc[0].name, qty , 0.0, "BUY",exchange=exchange) 
@@ -2192,11 +2194,13 @@ def expiry_spike_strategy(nifty_sensex):
                 # Place 3x sell order
                 place_order(kiteuser, df_opt_pe.iloc[0].name, qty, ltp*expiry_spike_strategy_tgt_multiplier1, exchange=exchange) 
 
-                # Place 6x sell order
-                place_order(kiteuser, df_opt_pe.iloc[0].name, qty, ltp*expiry_spike_strategy_tgt_multiplier2, exchange=exchange) 
+                # Place 6x sell order with 2x qty
+                if expiry_spike_strategy_tgt_multiplier2 > 0:
+                    place_order(kiteuser, df_opt_pe.iloc[0].name, qty*2, ltp*expiry_spike_strategy_tgt_multiplier2, exchange=exchange) 
 
-                # Place 9x sell order with double qty
-                place_order(kiteuser, df_opt_pe.iloc[0].name, qty*3, ltp*expiry_spike_strategy_tgt_multiplier3, exchange=exchange) 
+                # Place 9x sell order with 3x qty
+                if expiry_spike_strategy_tgt_multiplier3 > 0:
+                    place_order(kiteuser, df_opt_pe.iloc[0].name, qty*3, ltp*expiry_spike_strategy_tgt_multiplier3, exchange=exchange) 
 
 
   
