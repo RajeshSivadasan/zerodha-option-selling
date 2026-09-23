@@ -1,4 +1,4 @@
-version = "1.5.4.51"
+version = "1.5.4.54"
 # First time for each user you need to use the below url with apikey and authorize manually in the browser
 # https://kite.trade/connect/login?api_key=your_api_key
 
@@ -48,6 +48,7 @@ import time
 import datetime
 import os
 import sys
+import json
 import configparser
 import pandas as pd
 import requests
@@ -59,6 +60,10 @@ from collections import deque
 # ---- For API Based login -----------------
 LOGINURL = "https://kite.zerodha.com/api/login"
 TWOFAURL = "https://kite.zerodha.com/api/twofa"
+
+# Persistat file For Algo Position Management 
+ALGO_TRADINGSYMBOLS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "log", "algo_tradingsymbols.json")
+
 
 # For Logging and send messages to Telegram
 def iLog(strMsg,sendTeleMsg=False,publishToChannel=False):
@@ -939,6 +944,130 @@ def place_BSE_option_orders_fixed(kiteuser,ce_pe_both='BOTH'):
         if int(sensex_ltp3_lst[1]) > 0: place_order(kiteuser, dict_sensex_pe["tradingsymbol"], base_qty * int(sensex_ltp3_lst[1]), float(sensex_ltp3_lst[0]), exchange='BFO')    # 150.0,1
 
 
+# -- Start of ALGO position management
+# Used in functions book_profit_perc() and  place_order() 
+def init_algo_tradingsymbols(kiteuser):
+    '''Initializes and returns the set of tradingsymbols opened by the algo for a user.'''
+    if "algo_tradingsymbols" not in kiteuser or not isinstance(kiteuser["algo_tradingsymbols"], set):
+        kiteuser["algo_tradingsymbols"] = set()
+    return kiteuser["algo_tradingsymbols"]
+
+
+def load_algo_tradingsymbols(kiteuser):
+    '''Loads the persisted tradingsymbols for the user from the JSON file.'''
+    symbols = init_algo_tradingsymbols(kiteuser)
+    user_key = str(kiteuser.get("userid", "unknown"))
+
+    try:
+        if os.path.exists(ALGO_TRADINGSYMBOLS_FILE):
+            with open(ALGO_TRADINGSYMBOLS_FILE, "r", encoding="utf-8") as f:
+                payload = json.load(f)
+            if isinstance(payload, dict):
+                stored = payload.get(user_key, [])
+                if isinstance(stored, list):
+                    symbols.update(str(item).strip() for item in stored if str(item).strip())
+    except Exception as exc:
+        iLog(f"[{kiteuser.get('userid_masked', 'unknown')}]| load_algo_tradingsymbols(): Unable to read persisted symbols. {exc}")
+
+    return symbols
+
+
+def persist_algo_tradingsymbols(kiteuser):
+    '''Persists the user's tracked symbols into a JSON file so they survive a restart.'''
+    symbols = init_algo_tradingsymbols(kiteuser)
+    user_key = str(kiteuser.get("userid", "unknown"))
+
+    os.makedirs(os.path.dirname(ALGO_TRADINGSYMBOLS_FILE), exist_ok=True)
+
+    try:
+        payload = {}
+        if os.path.exists(ALGO_TRADINGSYMBOLS_FILE):
+            with open(ALGO_TRADINGSYMBOLS_FILE, "r", encoding="utf-8") as f:
+                existing = json.load(f)
+            if isinstance(existing, dict):
+                payload = existing
+
+        payload[user_key] = sorted({str(item).strip() for item in symbols if str(item).strip()})
+
+        with open(ALGO_TRADINGSYMBOLS_FILE, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2, sort_keys=True)
+    except Exception as exc:
+        iLog(f"[{kiteuser.get('userid_masked', 'unknown')}]| persist_algo_tradingsymbols(): Unable to persist symbols. {exc}")
+
+
+def add_algo_tradingsymbol(kiteuser, tradingsymbol):
+    '''Tracks a symbol as one where this algo has already placed an order.'''
+    if not tradingsymbol:
+        return False
+
+    symbols = init_algo_tradingsymbols(kiteuser)
+    value = str(tradingsymbol).strip()
+    if not value:
+        return False
+
+    symbols.add(value)
+    persist_algo_tradingsymbols(kiteuser)
+    return True
+
+
+def algo_position(kiteuser, tradingsymbol):
+    '''Returns True if the symbol is tracked as an algo-opened position for the user.'''
+    if not tradingsymbol:
+        return False
+    return str(tradingsymbol).strip() in init_algo_tradingsymbols(kiteuser)
+
+
+def sync_algo_tradingsymbols(kiteuser, df_pos=None):
+    '''Keeps only symbols that are currently active algo positions and removes stale entries.'
+
+    Important: this function must never add symbols from existing positions, because those may be manual.
+    It only reconciles the tracked set by removing entries that are no longer present in live positions.
+    '''
+    symbols = init_algo_tradingsymbols(kiteuser)
+
+    if df_pos is None:
+        df_pos = get_positions(kiteuser)
+
+    live_symbols = set()
+    if df_pos is not None and not df_pos.empty:
+        for _, row in df_pos.iterrows():
+            tradingsymbol = str(row.get("tradingsymbol", "")).strip()
+            qty = row.get("quantity", 0)
+            if tradingsymbol and abs(int(qty)) > 0:
+                live_symbols.add(tradingsymbol)
+
+    # Remove stale entries from the tracking set. Do not add anything from existing positions.
+    stale_symbols = {ts for ts in symbols if ts not in live_symbols}
+    symbols.difference_update(stale_symbols)
+
+    persist_algo_tradingsymbols(kiteuser)
+    return symbols
+
+
+def backup_algo_tradingsymbols_snapshot():
+    '''Creates a timestamped backup of the algo tracking JSON at end-of-day without shutil.'''
+    if not os.path.exists(ALGO_TRADINGSYMBOLS_FILE):
+        return None
+
+    try:
+        stamp = datetime.datetime.now().strftime("%Y%m%d")
+        backup_path = os.path.join(os.path.dirname(ALGO_TRADINGSYMBOLS_FILE), f"algo_tradingsymbols_{stamp}.json")
+
+        with open(ALGO_TRADINGSYMBOLS_FILE, "r", encoding="utf-8") as src:
+            payload = src.read()
+
+        with open(backup_path, "w", encoding="utf-8") as dst:
+            dst.write(payload)
+
+        iLog(f"backup_algo_tradingsymbols_snapshot(): copied algo tracking file to {backup_path}")
+        return backup_path
+    except Exception as exc:
+        iLog(f"backup_algo_tradingsymbols_snapshot(): failed to create backup. {exc}")
+        return None
+
+
+# -- End of ALGO position management
+
 def place_order(kiteuser,tradingsymbol,qty,limit_price=0.0,transaction_type="SELL",order_type="LIMIT",tag="kite_options_sell",exchange="NFO",market_protection=-1,variety="regular"):
     
 
@@ -954,6 +1083,10 @@ def place_order(kiteuser,tradingsymbol,qty,limit_price=0.0,transaction_type="SEL
         pass
 
     if limit_price == 0.0 : order_type = "MARKET"
+
+    # Track symbols opened by the algo so profit-booking logic can filter only algo positions.
+    if tag == "kite_options_sell" and tradingsymbol:
+        add_algo_tradingsymbol(kiteuser, tradingsymbol)
     
 
     # Place orders for all users
@@ -988,7 +1121,7 @@ def place_order(kiteuser,tradingsymbol,qty,limit_price=0.0,transaction_type="SEL
 
 def book_profit(kiteuser):
     '''
-    Checks the existing positions and books profit or loss based on the user settings
+    Checks the existing positions and books profit or loss based on the user settings. Only algo positions are considered for profit booking.
     '''
     # This is purely position management function to book profit or loss
     # For each users do the following:
@@ -1220,11 +1353,18 @@ def book_profit_perc(kiteuser,df_pos):
     for opt in df_pos.itertuples():
         tradingsymbol = opt.tradingsymbol
         
+        # Skip if the position is not created by algo
+        if not algo_position(kiteuser, tradingsymbol):
+            iLog(strMsgSuffix + f" {tradingsymbol} is not an algo position, skipping")
+            continue
+
         # Skip if already booked for this symbol
         if tradingsymbol in kiteuser["partial_profit_booked_symbols"]:
             iLog(strMsgSuffix + f" {tradingsymbol} already booked, skipping")
             continue
             
+
+
         # Get the partial profit booking quantity
         raw_qty = abs(opt.quantity) * (kiteuser["profit_booking_qty_perc"]/100)
         raw_qty_50percent = abs(opt.quantity) * 0.5
@@ -2390,6 +2530,7 @@ for section in cfg.sections():
         user['place_orders'] = int(cfg.get(section, "place_orders"))
         user["partial_profit_booked_symbols"]={}    # Initialise dict to track partial profit booking per symbol
         user['trail_sl_enabled'] = int(cfg.get(section, "trail_sl_enabled"))   # 0/1
+        user['algo_tradingsymbols'] = load_algo_tradingsymbols(user)    # Load previously persisted algo symbols
 
         if  cfg.get(section, "root") == 'Y':
             # This part takes care of creating the root kite object which has the API access enabled
@@ -2405,6 +2546,8 @@ for section in cfg.sections():
 
                 if cfg.get(section, "active")=='Y': #Root user may not be active in trading
                     user["kite_object"] = kite
+                    user["algo_tradingsymbols"] = load_algo_tradingsymbols(user)
+                    sync_algo_tradingsymbols(user)
                     kite_users_all.append(user)
                     if user['place_orders'] == 1:
                         kite_users.append(user)
@@ -2421,6 +2564,9 @@ for section in cfg.sections():
                 user["kite_object"] = login_zerodha(user['userid'] , user['password'], user['totp_key'], user['api_key'], user['api_secret'], "tokpath.txt")
 
                 iLog(strmsgSuffix + f"[{user['userid_masked'] }] User Logged in successfully.",True)
+
+                user["algo_tradingsymbols"] = load_algo_tradingsymbols(user)
+                sync_algo_tradingsymbols(user)
 
                 kite_users_all.append(user)
 
@@ -2873,6 +3019,8 @@ while cur_HHMM >= 915 and cur_HHMM < 1541:
 
 
 #----------------------------------------------------------------------------------------
+backup_algo_tradingsymbols_snapshot()
+
 # Print final MTM and Positions for each user
 for kiteuser in kite_users_all:
     try:
@@ -2886,6 +3034,8 @@ for kiteuser in kite_users_all:
 
 if dow==delete_old_log_files_dow:  # Monday
     delete_old_log_files(log_dir="./log", days=delete_old_log_files_days)  # Delete old log files every monday for the last 30 days
+
+
 
 iLog(strmsgSuffix + f"====== End of Algo ====== @ {datetime.datetime.now()}",True,True)
 
