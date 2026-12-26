@@ -15,7 +15,7 @@ DASHBOARD_REFRESH_SECONDS = 120  # 3 minutes
 
 # --- Simple Auth ---
 USERNAME = 'admin'
-PASSWORD = '9922902281'  # Change this!
+PASSWORD = 'admin'  # Change this!
 
 def login_required(f):
     from functools import wraps
